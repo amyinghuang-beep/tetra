@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>四面体元容器 · 空间训练</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-face="zhen" data-view="face">
+  <!-- Desktop ambient backdrop; collapses on mobile so phone fills screen -->
+  <div class="stage">
+    <main id="phone-shell" class="phone-shell" aria-label="iPhone 17 界面容器">
+      <!-- Dynamic Island (visible on desktop iPhone 17 frame) -->
+      <div class="dynamic-island" aria-hidden="true"></div>
+
+      <!-- Fullscreen 3D Canvas inside iPhone 17 frame -->
+      <canvas id="space-canvas"></canvas>
+
+      <!-- ================= FACE VIEW HUD (站在地面上的观，望向远处的真) ================= -->
+      <div id="face-hud" class="hud active">
+        <!-- Top-right: White Tetrahedron Logo (退回主界面) -->
+        <button
+          id="btn-to-menu"
+          class="tetra-logo-btn"
+          title="回到四面体主界面"
+          aria-label="回到四面体主界面"
+        >
+          <svg viewBox="0 0 32 32" fill="none">
+            <polygon points="16,4.5 5.5,24 16,20" fill="#ffffff" />
+            <polygon points="16,4.5 26.5,24 16,20" fill="rgba(255,255,255,0.78)" />
+            <polygon points="5.5,24 26.5,24 16,20" fill="rgba(255,255,255,0.58)" />
+            <polygon points="16,4.5 5.5,24 26.5,24" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round" />
+            <line x1="16" y1="4.5" x2="16" y2="20" stroke="rgba(255,255,255,0.9)" stroke-width="1.1" />
+          </svg>
+        </button>
+
+        <!-- Distant Boundary Character (远处一直是 真/美/善/酣) -->
+        <div class="far-char-wrap" id="far-char-wrap" aria-hidden="true">
+          <div class="far-char" id="far-char">真</div>
+        </div>
+
+        <!-- Standing Grounded Character (站在地平线上的 观/信/化/恒 — stay still) -->
+        <button
+          id="btn-standing-practice"
+          class="standing-wrap"
+          title="点击记录此刻的收集与对齐"
+          aria-label="站位入口"
+        >
+          <span class="standing-char" id="standing-char">观</span>
+          <span class="standing-shadow" aria-hidden="true"></span>
+        </button>
+
+        <!-- Bottom Progress Bar (如超出 4h 以 ====|== 的方式表达) -->
+        <footer class="face-footer">
+          <div class="progress-track" id="face-progress-track">
+            <div class="progress-main-capsule">
+              <div class="progress-main-fill" id="face-progress-fill"></div>
+            </div>
+            <div class="progress-overflow-wrap hidden" id="face-progress-overflow">
+              <span class="overflow-marker">4h</span>
+              <div class="progress-overflow-capsule">
+                <div class="progress-overflow-fill" id="face-progress-overflow-fill"></div>
+              </div>
+            </div>
+          </div>
+          <div class="progress-caption" id="face-progress-caption">12:00 – 16:00 · 2h 09m / 4h</div>
+        </footer>
+      </div>
+
+      <!-- ================= 3D TETRAHEDRON MENU HUD (滚云 + 磁吸四面体) ================= -->
+      <div id="menu-hud" class="hud">
+        <!-- Minimal top utility bar -->
+        <header class="menu-top-bar">
+          <button id="btn-menu-release" class="menu-mini-btn" title="破除狭小容器">破</button>
+          <button id="btn-open-settings" class="menu-icon-btn" title="默认时段设置" aria-label="默认时段设置">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </header>
+
+        <!-- Bottom section matching wireframe sketch: 标题在这 + 已累积时间 -->
+        <section class="menu-bottom-info">
+          <button id="btn-enter-snapped" class="menu-title-btn" title="进入当前吸附的面向">
+            <span class="menu-face-title" id="menu-face-title">观真</span>
+            <span class="menu-face-subtitle" id="menu-face-subtitle">观真得智 · 12:00 – 16:00</span>
+          </button>
+
+          <div class="menu-accum-wrap">
+            <div class="progress-track" id="menu-progress-track">
+              <div class="progress-main-capsule">
+                <div class="progress-main-fill" id="menu-progress-fill"></div>
+              </div>
+              <div class="progress-overflow-wrap hidden" id="menu-progress-overflow">
+                <span class="overflow-marker">4h</span>
+                <div class="progress-overflow-capsule">
+                  <div class="progress-overflow-fill" id="menu-progress-overflow-fill"></div>
+                </div>
+              </div>
+            </div>
+            <div class="menu-accum-label" id="menu-accum-label">已累积时间 · 0h 00m</div>
+          </div>
+
+          <!-- Quick dots to jump directly to any of the 4 faces -->
+          <div class="menu-face-dots" id="menu-face-dots" aria-label="快速切换面向"></div>
+        </section>
+      </div>
+
+      <!-- ================= PRACTICE DRAWER (点击站位 观/信/化/恒 展开) ================= -->
+      <aside id="practice-drawer" class="sheet hidden" aria-hidden="true">
+        <div class="sheet-backdrop" data-close="practice-drawer"></div>
+        <div class="sheet-panel">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <div>
+              <h2 id="drawer-title">观真得智 · 空间训练</h2>
+              <p id="drawer-model-desc" class="sheet-sub">收集数据（观）→ 对齐模型（真）→ 停止震荡（智）</p>
+            </div>
+            <button class="icon-close" data-close="practice-drawer" aria-label="关闭">✕</button>
+          </div>
+
+          <form id="practice-form" class="practice-form">
+            <label class="field-label" id="practice-input-label">此刻的「观」（收集数据 / 临摹对象）</label>
+            <textarea
+              id="practice-input"
+              rows="2"
+              placeholder="写下你观察到、收集到或正在临摹的对象..."
+              required
+            ></textarea>
+            <div class="practice-form-row">
+              <input
+                id="practice-align-input"
+                type="text"
+                placeholder="它如何对齐「真」？或卡在了哪里？"
+              />
+              <button type="submit" class="primary-btn">落入空间</button>
+            </div>
+          </form>
+
+          <ul id="practice-list" class="practice-list"></ul>
+        </div>
+      </aside>
+
+      <!-- ================= SETTINGS MODAL (默认时段设置) ================= -->
+      <div id="settings-modal" class="sheet hidden" aria-hidden="true">
+        <div class="sheet-backdrop" data-close="settings-modal"></div>
+        <div class="sheet-panel">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <div>
+              <h2>默认时段与目标设置</h2>
+              <p class="sheet-sub">打开 App 时将按当前时间自动进入对应面向</p>
+            </div>
+            <button class="icon-close" data-close="settings-modal" aria-label="关闭">✕</button>
+          </div>
+
+          <form id="settings-form" class="settings-form">
+            <div id="settings-rows" class="settings-rows"></div>
+
+            <div class="settings-target-row">
+              <label for="target-hours-input">单次基准目标（小时）</label>
+              <input id="target-hours-input" type="number" min="0.5" max="24" step="0.5" value="4" />
+            </div>
+
+            <div class="modal-actions">
+              <button type="button" id="btn-reset-settings" class="ghost-btn">恢复默认</button>
+              <button type="submit" class="primary-btn">保存并应用</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- ================= SMALL CONTAINER RELEASE MODAL (破小容器) ================= -->
+      <div id="release-modal" class="sheet hidden" aria-hidden="true">
+        <div class="sheet-backdrop" data-close="release-modal"></div>
+        <div class="sheet-panel">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <div>
+              <h2>24h 空间自检 · 破除小容器</h2>
+              <p class="sheet-sub">面对任何小容器，都能意识到背后有无边无际的空间</p>
+            </div>
+            <button class="icon-close" data-close="release-modal" aria-label="关闭">✕</button>
+          </div>
+
+          <div class="release-body">
+            <p class="release-question">此刻正在消耗你的「小容器」是什么？</p>
+            <div class="release-chips" id="release-chips">
+              <button type="button" class="chip-btn" data-chip="无意义刷视频">无意义刷视频</button>
+              <button type="button" class="chip-btn" data-chip="线性焦虑催促">线性焦虑催促</button>
+              <button type="button" class="chip-btn" data-chip="反复内耗犹豫">反复内耗犹豫</button>
+              <button type="button" class="chip-btn" data-chip="碎片信息过载">碎片信息过载</button>
+            </div>
+            <input id="release-custom-input" type="text" placeholder="或者写下此刻困住你的狭小容器..." />
+            <div class="release-quote">
+              “任何短暂时间的背后都是一个无限的时间。它不是无边无际的容器，所以你可以轻松放下。”
+            </div>
+            <button type="button" id="btn-confirm-release" class="primary-btn full-width">
+              放下小容器 · 回到四面体空间
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Home Indicator (iPhone 17 frame) -->
+      <div class="home-indicator" aria-hidden="true"></div>
+
+      <!-- Toast inside phone shell -->
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
