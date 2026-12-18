@@ -3,75 +3,168 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>四面体元容器 · 空间训练</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>四面体 · 元容器</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="icons/logo.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="四面体" />
+  <meta name="theme-color" content="#7eb99f" />
+  <meta property="og:title" content="四面体 · 元容器" />
+  <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
+  <meta property="og:image" content="icons/icon-512.png" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body data-face="zhen" data-view="face">
-  <!-- Desktop ambient backdrop; collapses on mobile so phone fills screen -->
   <div class="stage">
     <main id="phone-shell" class="phone-shell" aria-label="iPhone 17 界面容器">
       <!-- Dynamic Island (visible on desktop iPhone 17 frame) -->
       <div class="dynamic-island" aria-hidden="true"></div>
 
-      <!-- Fullscreen 3D Canvas inside iPhone 17 frame -->
-      <canvas id="space-canvas"></canvas>
+      <!-- ================= FACE / TIMER LONG-PAGE VIEW ================= -->
+      <div id="face-scroll-view" class="face-scroll-view active">
+        <!-- Page 1: Full-height 3D Space + Grounded Horizon + Time Bar -->
+        <section class="face-hero-section" id="face-hero-section">
+          <canvas id="face-canvas" class="scene-canvas"></canvas>
 
-      <!-- ================= FACE VIEW HUD (站在地面上的观，望向远处的真) ================= -->
-      <div id="face-hud" class="hud active">
-        <!-- Top-right: White Tetrahedron Logo (退回主界面) -->
-        <button
-          id="btn-to-menu"
-          class="tetra-logo-btn"
-          title="回到四面体主界面"
-          aria-label="回到四面体主界面"
-        >
-          <svg viewBox="0 0 32 32" fill="none">
-            <polygon points="16,4.5 5.5,24 16,20" fill="#ffffff" />
-            <polygon points="16,4.5 26.5,24 16,20" fill="rgba(255,255,255,0.78)" />
-            <polygon points="5.5,24 26.5,24 16,20" fill="rgba(255,255,255,0.58)" />
-            <polygon points="16,4.5 5.5,24 26.5,24" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round" />
-            <line x1="16" y1="4.5" x2="16" y2="20" stroke="rgba(255,255,255,0.9)" stroke-width="1.1" />
-          </svg>
-        </button>
+          <!-- Top-right: White Tetrahedron Logo (退回四面体神庙主界面) -->
+          <button
+            id="btn-to-menu"
+            class="tetra-logo-btn"
+            title="回到四面体神庙主界面"
+            aria-label="回到四面体神庙主界面"
+          >
+            <svg viewBox="15 16 70 70" fill="none">
+              <path d="M 47.37 29.96 L 61.18 74.84 A 3.40 3.40 0 0 1 57.41 79.20 L 24.98 74.19 A 3.40 3.40 0 0 1 22.42 69.39 L 41.04 29.52 A 3.40 3.40 0 0 1 47.37 29.96 Z" fill="#FFFFFF" />
+              <path d="M 56.22 26.77 L 78.05 43.18 A 3.20 3.20 0 0 1 78.98 47.18 L 68.56 67.86 A 3.20 3.20 0 0 1 62.65 67.36 L 51.24 30.27 A 3.20 3.20 0 0 1 56.22 26.77 Z" fill="#FAF6EF" />
+            </svg>
+          </button>
 
-        <!-- Distant Boundary Character (远处一直是 真/美/善/酣) -->
-        <div class="far-char-wrap" id="far-char-wrap" aria-hidden="true">
-          <div class="far-char" id="far-char">真</div>
-        </div>
-
-        <!-- Standing Grounded Character (站在地平线上的 观/信/化/恒 — stay still) -->
-        <button
-          id="btn-standing-practice"
-          class="standing-wrap"
-          title="点击记录此刻的收集与对齐"
-          aria-label="站位入口"
-        >
-          <span class="standing-char" id="standing-char">观</span>
-          <span class="standing-shadow" aria-hidden="true"></span>
-        </button>
-
-        <!-- Bottom Progress Bar (如超出 4h 以 ====|== 的方式表达) -->
-        <footer class="face-footer">
-          <div class="progress-track" id="face-progress-track">
-            <div class="progress-main-capsule">
-              <div class="progress-main-fill" id="face-progress-fill"></div>
-            </div>
-            <div class="progress-overflow-wrap hidden" id="face-progress-overflow">
-              <span class="overflow-marker">4h</span>
-              <div class="progress-overflow-capsule">
-                <div class="progress-overflow-fill" id="face-progress-overflow-fill"></div>
-              </div>
-            </div>
+          <!-- Distant Boundary Character (真 / 美 / 善 / 酣 / 四) -->
+          <div class="far-char-wrap" aria-hidden="true">
+            <div class="far-char" id="far-char">真</div>
           </div>
-          <div class="progress-caption" id="face-progress-caption">12:00 – 16:00 · 2h 09m / 4h</div>
-        </footer>
+
+          <!-- Standing Grounded Character (观 / 信 / 化 / 恒 / 体 — stay still) -->
+          <div class="standing-wrap" aria-hidden="true">
+            <span class="standing-char" id="standing-char">观</span>
+            <span class="standing-shadow"></span>
+          </div>
+
+          <!-- Bottom Interactive Progress Bar Row -->
+          <footer class="face-footer">
+            <div class="time-controls-row">
+              <button
+                id="btn-toggle-pause"
+                class="time-circle-btn"
+                title="暂停 / 继续计时"
+                aria-label="暂停或继续计时"
+              >
+                <svg id="icon-pause" viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="6.5" y="5" width="3.8" height="14" rx="1.4" />
+                  <rect x="13.7" y="5" width="3.8" height="14" rx="1.4" />
+                </svg>
+                <svg id="icon-play" class="hidden" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="7.5,5 19.5,12 7.5,19" />
+                </svg>
+              </button>
+
+              <!-- Fixed-width white-interior brown capsule; splits in-place when >4h -->
+              <div
+                class="progress-bar-shell"
+                id="face-progress-shell"
+                title="左右拖动可重编累积时间"
+                role="slider"
+                aria-label="24小时累积时间进度条"
+                aria-valuemin="0"
+                aria-valuemax="1440"
+              >
+                <span class="bar-4h-marker hidden" id="face-4h-marker">4h</span>
+                <div class="progress-outer-frame" id="face-progress-frame">
+                  <div class="progress-inner-track" id="face-inner-track">
+                    <!-- Dark text layer visible on white unfilled track -->
+                    <span class="progress-time-label label-dark" id="face-time-label-dark">0h 00m 00s</span>
+                    <!-- Filled bar(s) -->
+                    <div class="progress-fill-main" id="face-progress-fill"></div>
+                    <div class="progress-split-gap hidden" id="face-split-gap"></div>
+                    <div class="progress-fill-extra hidden" id="face-progress-extra"></div>
+                    <!-- White text layer clipped strictly over the brown filled area -->
+                    <span class="progress-time-label label-light" id="face-time-label-light">0h 00m 00s</span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                id="btn-undo-time"
+                class="time-circle-btn undo-btn hidden"
+                title="撤回上一次时间修改"
+                aria-label="撤回上一次时间修改"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 14 4 9l5-5" />
+                  <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- Subtle scroll-down cue into the seamless beige task page -->
+            <button id="btn-scroll-down" class="scroll-down-cue" aria-label="下滑查看与编写任务">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+          </footer>
+        </section>
+
+        <!-- Page 2: Seamless Beige Long-Page Task Composer (3 4 5 7 8 Levels + Published Feed) -->
+        <section class="face-tasks-section" id="face-tasks-section">
+          <div class="tasks-header">
+            <h2 id="tasks-section-title">观真得智 · 层次任务</h2>
+            <p id="tasks-section-sub" class="tasks-sub">选择 3 / 4 / 5 / 7 / 8 层次，写下细分要完成的任务</p>
+          </div>
+
+          <!-- 5 Circular Level Selector Buttons: 3, 4, 5, 7, 8 -->
+          <div class="level-selector" id="level-selector" role="radiogroup" aria-label="任务层次">
+            <button type="button" class="level-btn active" data-level="3">3</button>
+            <button type="button" class="level-btn" data-level="4">4</button>
+            <button type="button" class="level-btn" data-level="5">5</button>
+            <button type="button" class="level-btn" data-level="7">7</button>
+            <button type="button" class="level-btn" data-level="8">8</button>
+          </div>
+
+          <!-- Composer Box + Bottom-right Publish Button -->
+          <form id="task-compose-form" class="task-compose-form">
+            <textarea
+              id="task-input"
+              rows="4"
+              placeholder="在此写下这一层次要完成的细分任务..."
+              required
+            ></textarea>
+            <div class="task-compose-actions">
+              <span class="selected-level-hint" id="selected-level-hint">当前层次：Level 3</span>
+              <button type="submit" class="publish-btn">发布</button>
+            </div>
+          </form>
+
+          <!-- Published Tasks List ("已发布" 形式的内容) -->
+          <div class="published-header">
+            <span>已发布</span>
+            <span class="published-count" id="published-count">0 条</span>
+          </div>
+          <ul id="published-list" class="published-list"></ul>
+        </section>
       </div>
 
-      <!-- ================= 3D TETRAHEDRON MENU HUD (滚云 + 磁吸四面体) ================= -->
-      <div id="menu-hud" class="hud">
+      <!-- ================= 3D MUTTON-FAT JADE TETRAHEDRON TEMPLE MENU ================= -->
+      <div id="menu-view" class="menu-view">
+        <canvas id="menu-canvas" class="scene-canvas"></canvas>
+
         <!-- Minimal top utility bar -->
         <header class="menu-top-bar">
-          <button id="btn-menu-release" class="menu-mini-btn" title="破除狭小容器">破</button>
+          <button id="btn-menu-release" class="menu-mini-btn" title="破 · 莲花倒计时">
+            <span id="po-btn-label">破</span>
+          </button>
           <button id="btn-open-settings" class="menu-icon-btn" title="默认时段设置" aria-label="默认时段设置">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <circle cx="12" cy="12" r="3"></circle>
@@ -80,67 +173,32 @@
           </button>
         </header>
 
-        <!-- Bottom section matching wireframe sketch: 标题在这 + 已累积时间 -->
+        <!-- Bottom section: 标题 + 24h累积时间 + 四面体规划入口 -->
         <section class="menu-bottom-info">
-          <button id="btn-enter-snapped" class="menu-title-btn" title="进入当前吸附的面向">
+          <button id="btn-enter-snapped" class="menu-title-btn" title="进入当前朝向的面向">
             <span class="menu-face-title" id="menu-face-title">观真</span>
             <span class="menu-face-subtitle" id="menu-face-subtitle">观真得智 · 12:00 – 16:00</span>
           </button>
 
           <div class="menu-accum-wrap">
-            <div class="progress-track" id="menu-progress-track">
-              <div class="progress-main-capsule">
-                <div class="progress-main-fill" id="menu-progress-fill"></div>
-              </div>
-              <div class="progress-overflow-wrap hidden" id="menu-progress-overflow">
-                <span class="overflow-marker">4h</span>
-                <div class="progress-overflow-capsule">
-                  <div class="progress-overflow-fill" id="menu-progress-overflow-fill"></div>
+            <div class="progress-bar-shell" id="menu-progress-shell">
+              <span class="bar-4h-marker hidden" id="menu-4h-marker">4h</span>
+              <div class="progress-outer-frame">
+                <div class="progress-inner-track" id="menu-inner-track">
+                  <span class="progress-time-label label-dark" id="menu-time-label-dark">0h 00m 00s</span>
+                  <div class="progress-fill-main" id="menu-progress-fill"></div>
+                  <div class="progress-split-gap hidden" id="menu-split-gap"></div>
+                  <div class="progress-fill-extra hidden" id="menu-progress-extra"></div>
+                  <span class="progress-time-label label-light" id="menu-time-label-light">0h 00m 00s</span>
                 </div>
               </div>
             </div>
-            <div class="menu-accum-label" id="menu-accum-label">已累积时间 · 0h 00m</div>
           </div>
 
-          <!-- Quick dots to jump directly to any of the 4 faces -->
-          <div class="menu-face-dots" id="menu-face-dots" aria-label="快速切换面向"></div>
+          <!-- Quick dots + Dedicated 四面体 planning button -->
+          <div class="menu-face-dots" id="menu-face-dots" aria-label="切换面向或进入四面体规划"></div>
         </section>
       </div>
-
-      <!-- ================= PRACTICE DRAWER (点击站位 观/信/化/恒 展开) ================= -->
-      <aside id="practice-drawer" class="sheet hidden" aria-hidden="true">
-        <div class="sheet-backdrop" data-close="practice-drawer"></div>
-        <div class="sheet-panel">
-          <div class="sheet-handle"></div>
-          <div class="sheet-header">
-            <div>
-              <h2 id="drawer-title">观真得智 · 空间训练</h2>
-              <p id="drawer-model-desc" class="sheet-sub">收集数据（观）→ 对齐模型（真）→ 停止震荡（智）</p>
-            </div>
-            <button class="icon-close" data-close="practice-drawer" aria-label="关闭">✕</button>
-          </div>
-
-          <form id="practice-form" class="practice-form">
-            <label class="field-label" id="practice-input-label">此刻的「观」（收集数据 / 临摹对象）</label>
-            <textarea
-              id="practice-input"
-              rows="2"
-              placeholder="写下你观察到、收集到或正在临摹的对象..."
-              required
-            ></textarea>
-            <div class="practice-form-row">
-              <input
-                id="practice-align-input"
-                type="text"
-                placeholder="它如何对齐「真」？或卡在了哪里？"
-              />
-              <button type="submit" class="primary-btn">落入空间</button>
-            </div>
-          </form>
-
-          <ul id="practice-list" class="practice-list"></ul>
-        </div>
-      </aside>
 
       <!-- ================= SETTINGS MODAL (默认时段设置) ================= -->
       <div id="settings-modal" class="sheet hidden" aria-hidden="true">
@@ -149,8 +207,8 @@
           <div class="sheet-handle"></div>
           <div class="sheet-header">
             <div>
-              <h2>默认时段与目标设置</h2>
-              <p class="sheet-sub">打开 App 时将按当前时间自动进入对应面向</p>
+              <h2>默认时段与 24h 周期设置</h2>
+              <p class="sheet-sub">每日以「恒酣」开始时间为新的 24 小时起点</p>
             </div>
             <button class="icon-close" data-close="settings-modal" aria-label="关闭">✕</button>
           </div>
@@ -171,33 +229,73 @@
         </div>
       </div>
 
-      <!-- ================= SMALL CONTAINER RELEASE MODAL (破小容器) ================= -->
+      <!-- ================= LOTUS COUNTDOWN MODAL (破 · 莲花出庙倒计时) ================= -->
       <div id="release-modal" class="sheet hidden" aria-hidden="true">
         <div class="sheet-backdrop" data-close="release-modal"></div>
-        <div class="sheet-panel">
+        <div class="sheet-panel lotus-panel" id="lotus-panel">
           <div class="sheet-handle"></div>
           <div class="sheet-header">
             <div>
-              <h2>24h 空间自检 · 破除小容器</h2>
-              <p class="sheet-sub">面对任何小容器，都能意识到背后有无边无际的空间</p>
+              <h2>破 · 莲花倒计时</h2>
+              <p class="sheet-sub">出庙处理琐事不沉迷，完成即立刻卸载垃圾 App</p>
             </div>
             <button class="icon-close" data-close="release-modal" aria-label="关闭">✕</button>
           </div>
 
-          <div class="release-body">
-            <p class="release-question">此刻正在消耗你的「小容器」是什么？</p>
-            <div class="release-chips" id="release-chips">
-              <button type="button" class="chip-btn" data-chip="无意义刷视频">无意义刷视频</button>
-              <button type="button" class="chip-btn" data-chip="线性焦虑催促">线性焦虑催促</button>
-              <button type="button" class="chip-btn" data-chip="反复内耗犹豫">反复内耗犹豫</button>
-              <button type="button" class="chip-btn" data-chip="碎片信息过载">碎片信息过载</button>
+          <!-- State 1: Setup -->
+          <div id="lotus-setup" class="lotus-section">
+            <div class="lotus-field">
+              <label class="field-label">倒计时阈值（分钟）</label>
+              <div class="lotus-duration-row">
+                <button type="button" class="chip-btn" data-mins="3">3 min</button>
+                <button type="button" class="chip-btn selected" data-mins="5">5 min</button>
+                <button type="button" class="chip-btn" data-mins="10">10 min</button>
+                <button type="button" class="chip-btn" data-mins="15">15 min</button>
+                <input id="lotus-mins-input" type="number" min="1" max="60" value="5" class="lotus-mins-num" />
+              </div>
             </div>
-            <input id="release-custom-input" type="text" placeholder="或者写下此刻困住你的狭小容器..." />
-            <div class="release-quote">
-              “任何短暂时间的背后都是一个无限的时间。它不是无边无际的容器，所以你可以轻松放下。”
+
+            <div class="lotus-field">
+              <label class="field-label">本次不得不使用的垃圾 App / 目标</label>
+              <div class="release-chips" id="lotus-app-chips">
+                <button type="button" class="chip-btn" data-app="淘宝">淘宝</button>
+                <button type="button" class="chip-btn" data-app="微信">微信</button>
+                <button type="button" class="chip-btn" data-app="拼多多">拼多多</button>
+                <button type="button" class="chip-btn" data-app="小红书">小红书</button>
+              </div>
+              <input id="lotus-goal-input" type="text" placeholder="例如：买完某样日用品就立刻退出卸载" />
             </div>
-            <button type="button" id="btn-confirm-release" class="primary-btn full-width">
-              放下小容器 · 回到四面体空间
+
+            <div class="lotus-field">
+              <label class="field-label">执行步骤（每行一步）</label>
+              <textarea id="lotus-steps-input" rows="3" placeholder="1. 直接搜索目标商品并下单&#10;2. 确认后立刻关闭，不看推荐流&#10;3. 马上卸载该 App，回到神庙"></textarea>
+            </div>
+
+            <button type="button" id="btn-start-lotus" class="primary-btn full-width">
+              开启莲花倒计时 · 出庙办事
+            </button>
+          </div>
+
+          <!-- State 2: Active Countdown -->
+          <div id="lotus-running" class="lotus-section hidden">
+            <div class="lotus-timer-display" id="lotus-timer-display">05:00</div>
+            <div class="lotus-active-goal" id="lotus-active-goal">目标：快速处理琐事</div>
+            <ul class="lotus-steps-checklist" id="lotus-steps-checklist"></ul>
+            <div class="lotus-reminder-box">
+              完成后请立刻关闭并卸载垃圾 App（如淘宝 / 微信 / 拼多多），以莲花姿态回归四面体神庙。
+            </div>
+            <button type="button" id="btn-finish-lotus" class="primary-btn full-width">
+              已完成并卸载 · 回归神庙
+            </button>
+          </div>
+
+          <!-- State 3: Alarm Triggered -->
+          <div id="lotus-alarm" class="lotus-section lotus-alarm-box hidden">
+            <div class="alarm-badge">时间已到 · 立刻终止！</div>
+            <div class="alarm-title">不要沉迷在狭小垃圾容器里</div>
+            <p class="alarm-desc" id="alarm-goal-desc">请立刻退出并卸载当前垃圾 App，马上回到你的四面体神庙。</p>
+            <button type="button" id="btn-stop-alarm" class="alarm-stop-btn full-width">
+              关闭闹钟 · 立刻回归神庙
             </button>
           </div>
         </div>
@@ -211,6 +309,6 @@
     </main>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

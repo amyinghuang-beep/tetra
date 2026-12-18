@@ -2,13 +2,15 @@
   --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
 
-  /* Unified palette across all 4 systems */
+  /* Unified palette across all systems */
   --ink-dark: #4e3326;
-  --ink-muted: rgba(78, 51, 38, 0.56);
+  --ink-muted: rgba(78, 51, 38, 0.58);
   --sky-char: #ffffff;
   --earth-bar-bg: #fcfaf4;
   --earth-bar-border: #4e3326;
   --earth-bar-fill: #4e3326;
+  --beige-top: #ead9b6;
+  --beige-body: #f3e7cc;
 }
 
 *, *::before, *::after {
@@ -26,7 +28,6 @@ html, body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   user-select: none;
-  touch-action: none;
 }
 
 /* ================= STAGE & IPHONE 17 SHELL (402 x 874) ================= */
@@ -46,7 +47,7 @@ html, body {
   max-width: calc(100vw - 24px);
   border-radius: 52px;
   overflow: hidden;
-  background: #14181f;
+  background: var(--beige-body);
   border: 7px solid #242932;
   box-shadow:
     0 32px 80px rgba(0, 0, 0, 0.72),
@@ -79,49 +80,64 @@ html, body {
   background: rgba(78, 51, 38, 0.24);
   z-index: 50;
   pointer-events: none;
-  transition: background 0.3s ease;
 }
 
-body[data-view="menu"] .home-indicator {
-  background: rgba(78, 51, 38, 0.26);
-}
-
-#space-canvas {
+.scene-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
   cursor: grab;
+  touch-action: none;
 }
 
-#space-canvas:active {
+.scene-canvas:active {
   cursor: grabbing;
 }
 
-/* ================= HUD LAYERS ================= */
-.hud {
+/* ================= TWO TOP-LEVEL VIEWS ================= */
+.face-scroll-view,
+.menu-view {
   position: absolute;
   inset: 0;
-  z-index: 10;
-  pointer-events: none;
-  visibility: hidden;
   opacity: 0;
-  transition: opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.4s ease;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.38s ease;
 }
 
-.hud.active {
-  visibility: visible;
+.face-scroll-view.active,
+.menu-view.active {
   opacity: 1;
-}
-
-.hud.active button,
-.hud.active input,
-.hud.active textarea {
+  visibility: visible;
   pointer-events: auto;
 }
 
-/* ================= FACE VIEW (站在地面上的 观 -> 望向远处的 真) ================= */
+/* Seamless scrollable long page for Face/Timer View */
+.face-scroll-view {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  background: var(--beige-top);
+  scrollbar-width: none;
+}
+
+.face-scroll-view::-webkit-scrollbar {
+  display: none;
+}
+
+.face-hero-section {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+/* ================= FACE VIEW OVERLAYS ================= */
 .tetra-logo-btn {
   position: absolute;
   top: 54px;
@@ -136,6 +152,7 @@ body[data-view="menu"] .home-indicator {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  z-index: 12;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
@@ -152,7 +169,22 @@ body[data-view="menu"] .home-indicator {
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* Far character (真 / 美 / 善 / 酣) — lowered by one character height */
+/* Tetra sub-view uses the floating jade tetrahedron on beige — hide far/standing chars & tint top-right button */
+body[data-face="tetra"] .far-char-wrap,
+body[data-face="tetra"] .standing-wrap {
+  display: none;
+}
+
+body[data-face="tetra"] .tetra-logo-btn {
+  background: rgba(78, 51, 38, 0.14);
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 16px rgba(78, 51, 38, 0.12);
+}
+
+body[data-face="tetra"] .tetra-logo-btn:hover {
+  background: rgba(78, 51, 38, 0.22);
+}
+
 .far-char-wrap {
   position: absolute;
   top: 21%;
@@ -160,141 +192,465 @@ body[data-view="menu"] .home-indicator {
   transform: translateX(-50%);
   pointer-events: none;
   text-align: center;
+  z-index: 6;
 }
 
 .far-char {
   font-family: var(--font-display);
-  font-size: 80px;
-  font-weight: 600;
+  font-size: 52px;
+  font-weight: 500;
   line-height: 1.05;
   color: var(--sky-char);
-  opacity: 0.96;
-  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.14);
+  opacity: 0.9;
+  text-shadow: 0 6px 26px rgba(20, 42, 36, 0.22);
   letter-spacing: 0.04em;
+  will-change: transform;
 }
 
-/* Grounded standing character (观 / 信 / 化 / 恒) resting on the curved horizon */
 .standing-wrap {
   position: absolute;
-  bottom: 29.2%;
+  bottom: 28.4%;
   left: 50%;
   transform: translate(-50%, 6px);
-  background: transparent;
-  border: none;
-  cursor: pointer;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   padding: 6px 20px 2px;
+  z-index: 6;
 }
 
 .standing-char {
   position: relative;
   z-index: 2;
   font-family: var(--font-display);
-  font-size: 64px;
+  font-size: 96px;
   font-weight: 600;
-  line-height: 1.05;
+  line-height: 1.02;
   color: #ffffff;
-  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.18);
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.2);
   transform: perspective(220px) rotateX(8deg);
-  transition: transform 0.2s ease;
-}
-
-.standing-wrap:hover .standing-char {
-  transform: perspective(220px) rotateX(8deg) translateY(-2px);
 }
 
 .standing-shadow {
-  width: 74px;
-  height: 13px;
-  margin-top: -2px;
+  width: 98px;
+  height: 16px;
+  margin-top: -3px;
   border-radius: 50%;
   background: radial-gradient(ellipse at center, rgba(43, 38, 35, 0.24) 0%, rgba(43, 38, 35, 0) 74%);
 }
 
-/* Bottom Progress Bar inside warm earth area */
+/* ================= BOTTOM PROGRESS BAR (White Interior + Dual-Color Label + In-Place 4h Split) ================= */
 .face-footer {
   position: absolute;
   left: 50%;
-  bottom: 10.5%;
+  bottom: 5.5%;
   transform: translateX(-50%);
-  width: 58%;
+  width: 84%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  z-index: 12;
 }
 
-.progress-track {
+.time-controls-row {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 9px;
 }
 
-.progress-main-capsule {
+.time-circle-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(78, 51, 38, 0.45);
+  background: rgba(252, 250, 244, 0.88);
+  color: var(--ink-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.time-circle-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.time-circle-btn:hover {
+  transform: scale(1.06);
+  background: #ffffff;
+}
+
+.time-circle-btn.is-paused {
+  background: var(--ink-dark);
+  color: #fcfaf4;
+  border-color: var(--ink-dark);
+}
+
+/* Fixed-width progress bar shell (identical length for <=4h and >4h) */
+.progress-bar-shell {
   position: relative;
   flex: 1 1 auto;
-  height: 24px;
-  border-radius: 999px;
-  border: 2px solid var(--earth-bar-border);
-  background: var(--earth-bar-bg);
-  overflow: hidden;
-  padding: 2.5px;
+  max-width: 236px;
+  cursor: ew-resize;
+  touch-action: none;
 }
 
-.progress-main-fill {
-  height: 100%;
-  width: 0%;
-  border-radius: 999px;
-  background: var(--earth-bar-fill);
-}
-
-/* > 4h overflow segment: ====|== */
-.progress-overflow-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-}
-
-.overflow-marker {
+.bar-4h-marker {
   position: absolute;
-  left: -10px;
   top: -17px;
+  transform: translateX(-50%);
   font-size: 10px;
   font-weight: 600;
   color: var(--ink-dark);
-  opacity: 0.78;
-  letter-spacing: 0.02em;
+  opacity: 0.82;
+  pointer-events: none;
 }
 
-.progress-overflow-capsule {
-  width: 54px;
-  height: 24px;
+.progress-outer-frame {
+  width: 100%;
+  height: 28px;
   border-radius: 999px;
   border: 2px solid var(--earth-bar-border);
   background: var(--earth-bar-bg);
-  overflow: hidden;
   padding: 2.5px;
+  transition: transform 0.15s ease;
 }
 
-.progress-overflow-fill {
+@keyframes barJiggle {
+  0% { transform: translateX(0) rotate(0deg); }
+  25% { transform: translateX(-1.5px) rotate(-0.45deg); }
+  50% { transform: translateX(1.5px) rotate(0.45deg); }
+  75% { transform: translateX(-1px) rotate(-0.3deg); }
+  100% { transform: translateX(0) rotate(0deg); }
+}
+
+.progress-outer-frame.is-scrubbing {
+  animation: barJiggle 0.22s ease-in-out infinite;
+  box-shadow: 0 0 0 3px rgba(78, 51, 38, 0.15);
+}
+
+/* Clean white interior matching hand-drawn timeline diagram */
+.progress-inner-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--earth-bar-bg);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  --fill-pct: 0%;
+}
+
+.progress-fill-main {
   height: 100%;
   width: 0%;
-  border-radius: 999px;
   background: var(--earth-bar-fill);
+  border-radius: 999px;
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
 }
 
-.progress-caption {
-  font-size: 10.5px;
+.progress-inner-track.is-overflow .progress-fill-main {
+  border-radius: 999px 5px 5px 999px;
+}
+
+.progress-split-gap {
+  width: 4px;
+  height: 100%;
+  background: var(--earth-bar-bg);
+  flex: 0 0 4px;
+  position: relative;
+  z-index: 2;
+}
+
+.progress-fill-extra {
+  height: 100%;
+  width: 0%;
+  background: var(--earth-bar-fill);
+  border-radius: 5px 999px 999px 5px;
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+}
+
+.progress-time-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 600;
   letter-spacing: 0.04em;
-  color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
-/* ================= MENU HUD (滚云 + 磁吸四面体 + 标题 + 已累积时间) ================= */
+.progress-time-label.label-dark {
+  z-index: 1;
+  color: rgba(78, 51, 38, 0.72);
+}
+
+/* White text clipped cleanly over the filled brown progress bar */
+.progress-time-label.label-light {
+  z-index: 3;
+  color: #ffffff;
+  clip-path: inset(0 calc(100% - var(--fill-pct)) 0 0);
+}
+
+.scroll-down-cue {
+  background: transparent;
+  border: none;
+  color: rgba(78, 51, 38, 0.42);
+  width: 36px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  animation: gentleBounce 2.4s ease-in-out infinite;
+}
+
+.scroll-down-cue svg {
+  width: 18px;
+  height: 18px;
+}
+
+@keyframes gentleBounce {
+  0%, 100% { transform: translateY(0); opacity: 0.55; }
+  50% { transform: translateY(3px); opacity: 0.9; }
+}
+
+/* ================= PAGE 2: SEAMLESS BEIGE TASK COMPOSER (3 4 5 7 8) ================= */
+.face-tasks-section {
+  min-height: 92%;
+  padding: 26px 24px 72px;
+  background: linear-gradient(180deg, #ead9b6 0%, #f4ead2 16%, #f6eedb 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  user-select: text;
+}
+
+.tasks-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tasks-header h2 {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink-dark);
+  letter-spacing: 0.04em;
+}
+
+.tasks-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* 5 Circular Level Buttons: 3, 4, 5, 7, 8 */
+.level-selector {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 4px;
+}
+
+.level-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-dark);
+  background: rgba(252, 250, 244, 0.72);
+  color: var(--ink-dark);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease, background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.level-btn:hover {
+  transform: translateY(-2px);
+}
+
+.level-btn.active {
+  background: var(--ink-dark);
+  color: #fcfaf4;
+  box-shadow: 0 6px 16px rgba(78, 51, 38, 0.24);
+}
+
+/* Composer Box + Bottom-right Publish Button */
+.task-compose-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.task-compose-form textarea {
+  width: 100%;
+  min-height: 106px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1.8px solid rgba(78, 51, 38, 0.48);
+  background: #fcfaf4;
+  color: var(--ink-dark);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  resize: none;
+  outline: none;
+}
+
+.task-compose-form textarea:focus {
+  border-color: var(--ink-dark);
+}
+
+.task-compose-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.selected-level-hint {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.publish-btn {
+  padding: 8px 20px;
+  border-radius: 10px;
+  border: 1.8px solid var(--ink-dark);
+  background: var(--ink-dark);
+  color: #fcfaf4;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.publish-btn:hover {
+  transform: translateY(-1px);
+  opacity: 0.92;
+}
+
+/* Published Feed ("已发布" 形式) */
+.published-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  border-top: 1px solid rgba(78, 51, 38, 0.14);
+  padding-top: 14px;
+}
+
+.published-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.published-card {
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: rgba(252, 250, 244, 0.86);
+  border: 1px solid rgba(78, 51, 38, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.published-card.done {
+  background: rgba(126, 185, 159, 0.16);
+  border-color: rgba(78, 125, 103, 0.36);
+}
+
+.published-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.published-level-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ink-dark);
+  color: #fcfaf4;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.published-time {
+  font-size: 11px;
+  color: rgba(78, 51, 38, 0.46);
+}
+
+.published-body {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-dark);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.published-card.done .published-body {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.published-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.card-action-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(78, 51, 38, 0.28);
+  background: transparent;
+  color: var(--ink-dark);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.published-card.done .card-action-btn.toggle-done {
+  background: #4e7d67;
+  border-color: #4e7d67;
+  color: #fcfaf4;
+}
+
+.card-action-btn.delete-btn {
+  border-color: transparent;
+  color: rgba(78, 51, 38, 0.42);
+}
+
+/* ================= MENU VIEW (羊脂白玉四面体神庙) ================= */
 .menu-top-bar {
   position: absolute;
   top: 54px;
@@ -303,14 +659,17 @@ body[data-view="menu"] .home-indicator {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  z-index: 12;
+  pointer-events: none;
 }
 
 .menu-mini-btn,
 .menu-icon-btn {
+  pointer-events: auto;
   height: 36px;
   border-radius: 999px;
   border: 1.5px solid rgba(78, 51, 38, 0.25);
-  background: rgba(255, 252, 245, 0.62);
+  background: rgba(255, 252, 245, 0.68);
   color: var(--ink-dark);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -322,32 +681,47 @@ body[data-view="menu"] .home-indicator {
 }
 
 .menu-mini-btn {
-  width: 36px;
-  padding: 0;
+  min-width: 36px;
+  padding: 0 11px;
   font-size: 13px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-mini-btn.lotus-active {
+  background: var(--ink-dark);
+  color: #fcfaf4;
+  border-color: var(--ink-dark);
+}
+
+.menu-mini-btn.lotus-ringing {
+  background: #b91c1c;
+  color: #ffffff;
+  border-color: #b91c1c;
+  animation: alarmPulse 0.7s ease-in-out infinite;
 }
 
 .menu-icon-btn {
   width: 36px;
 }
 
-.menu-mini-btn:hover,
-.menu-icon-btn:hover {
-  background: rgba(255, 252, 245, 0.9);
-  transform: translateY(-1px);
-}
-
 .menu-bottom-info {
   position: absolute;
   left: 50%;
-  bottom: 44px;
+  bottom: 42px;
   transform: translateX(-50%);
-  width: 68%;
+  width: 82%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 15px;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.menu-bottom-info button,
+.menu-bottom-info .progress-bar-shell {
+  pointer-events: auto;
 }
 
 .menu-title-btn {
@@ -358,7 +732,7 @@ body[data-view="menu"] .home-indicator {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   padding: 6px 16px;
   border-radius: 16px;
   transition: transform 0.2s ease, background 0.2s ease;
@@ -385,44 +759,28 @@ body[data-view="menu"] .home-indicator {
 .menu-accum-wrap {
   width: 100%;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  justify-content: center;
 }
 
-#menu-hud .progress-main-capsule,
-#menu-hud .progress-overflow-capsule {
-  border-color: var(--earth-bar-border);
-  background: var(--earth-bar-bg);
-}
-
-#menu-hud .progress-main-fill,
-#menu-hud .progress-overflow-fill {
-  background: var(--earth-bar-fill);
-}
-
-#menu-hud .overflow-marker {
-  color: var(--ink-dark);
-}
-
-.menu-accum-label {
-  font-size: 11px;
-  color: var(--ink-muted);
-  letter-spacing: 0.05em;
-  font-variant-numeric: tabular-nums;
+.menu-accum-wrap .progress-bar-shell {
+  width: 100%;
+  max-width: 242px;
+  cursor: default;
 }
 
 .menu-face-dots {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .menu-dot-btn {
   padding: 5px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(78, 51, 38, 0.2);
-  background: rgba(255, 252, 245, 0.5);
+  border: 1px solid rgba(78, 51, 38, 0.22);
+  background: rgba(255, 252, 245, 0.56);
   color: var(--ink-muted);
   font-size: 12px;
   font-family: var(--font-display);
@@ -436,7 +794,19 @@ body[data-view="menu"] .home-indicator {
   color: #fcfaf4;
 }
 
-/* ================= BOTTOM SHEETS (设置 / 三要素 / 破小容器) ================= */
+.menu-dot-btn.tetra-special-btn {
+  border-color: rgba(78, 51, 38, 0.45);
+  color: var(--ink-dark);
+  font-weight: 600;
+  background: rgba(255, 252, 245, 0.85);
+}
+
+.menu-dot-btn.tetra-special-btn:hover {
+  background: var(--ink-dark);
+  color: #fcfaf4;
+}
+
+/* ================= BOTTOM SHEETS (设置 / 破·莲花倒计时) ================= */
 .hidden {
   display: none !important;
 }
@@ -462,7 +832,7 @@ body[data-view="menu"] .home-indicator {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-height: 82%;
+  max-height: 85%;
   overflow-y: auto;
   border-radius: 26px 26px 0 0;
   background: linear-gradient(180deg, #f8f1df 0%, #f2e6cb 100%);
@@ -513,17 +883,23 @@ body[data-view="menu"] .home-indicator {
   flex-shrink: 0;
 }
 
-.practice-form,
-.settings-form {
+.settings-form,
+.lotus-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+}
+
+.lotus-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 
 .field-label {
   font-size: 12px;
-  font-weight: 500;
-  color: #3d6b58;
+  font-weight: 600;
+  color: var(--ink-dark);
 }
 
 textarea,
@@ -533,7 +909,7 @@ input[type="number"] {
   width: 100%;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(78, 51, 38, 0.2);
+  border: 1px solid rgba(78, 51, 38, 0.22);
   background: #fcfaf4;
   color: var(--ink-dark);
   font-family: inherit;
@@ -541,14 +917,113 @@ input[type="number"] {
   outline: none;
 }
 
-textarea:focus,
-input:focus {
-  border-color: var(--ink-dark);
+.lotus-duration-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
 }
 
-.practice-form-row {
+.lotus-mins-num {
+  width: 64px !important;
+  text-align: center;
+  padding: 6px 8px !important;
+}
+
+.lotus-timer-display {
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 48px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-dark);
+  font-variant-numeric: tabular-nums;
+  padding: 8px 0 2px;
+}
+
+.lotus-active-goal {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-dark);
+}
+
+.lotus-steps-checklist {
+  list-style: none;
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.lotus-step-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(255, 252, 245, 0.8);
+  border: 1px solid rgba(78, 51, 38, 0.14);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lotus-step-item.checked {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.lotus-reminder-box {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-muted);
+  padding: 9px 12px;
+  border-left: 2.5px solid var(--ink-dark);
+  background: rgba(255, 252, 245, 0.6);
+}
+
+@keyframes alarmPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+
+.lotus-alarm-box {
+  text-align: center;
+  padding: 12px 6px 4px;
+}
+
+.alarm-badge {
+  display: inline-block;
+  margin: 0 auto;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #b91c1c;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  animation: alarmPulse 0.7s ease-in-out infinite;
+}
+
+.alarm-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: #991b1b;
+}
+
+.alarm-desc {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-dark);
+}
+
+.alarm-stop-btn {
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: none;
+  background: #b91c1c;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .primary-btn {
@@ -575,68 +1050,6 @@ input:focus {
 
 .full-width {
   width: 100%;
-}
-
-.practice-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.practice-item {
-  padding: 11px 12px;
-  border-radius: 12px;
-  background: rgba(255, 252, 245, 0.72);
-  border: 1px solid rgba(78, 51, 38, 0.14);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.practice-item.settled {
-  border-color: #5b947a;
-  background: rgba(126, 185, 159, 0.2);
-}
-
-.practice-item-text {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink-dark);
-}
-
-.practice-item-align {
-  font-size: 12px;
-  color: var(--ink-muted);
-}
-
-.practice-item-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 2px;
-}
-
-.practice-item-time {
-  font-size: 11px;
-  color: rgba(78, 51, 38, 0.48);
-}
-
-.settle-btn {
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(78, 51, 38, 0.35);
-  background: transparent;
-  color: var(--ink-dark);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.practice-item.settled .settle-btn {
-  background: #4e7d67;
-  color: #fcfaf4;
-  border-color: #4e7d67;
-  font-weight: 600;
 }
 
 .settings-rows {
@@ -686,21 +1099,10 @@ input:focus {
   gap: 10px;
 }
 
-.release-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.release-question {
-  font-size: 13px;
-  color: var(--ink-dark);
-}
-
 .release-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
 }
 
 .chip-btn {
@@ -717,15 +1119,6 @@ input:focus {
   border-color: var(--ink-dark);
   color: #fcfaf4;
   background: var(--ink-dark);
-}
-
-.release-quote {
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--ink-muted);
-  padding: 8px 12px;
-  border-left: 2px solid rgba(78, 51, 38, 0.45);
-  background: rgba(255, 252, 245, 0.55);
 }
 
 .toast {
@@ -751,7 +1144,7 @@ input:focus {
 }
 
 /* Mobile full-screen mode (when opened directly on an iPhone / phone) */
-@media (max-width: 480px) {
+@media (max-width: 480px), (display-mode: standalone) {
   .phone-shell {
     width: 100vw;
     height: 100dvh;
@@ -761,7 +1154,14 @@ input:focus {
     border: none;
     box-shadow: none;
   }
-  .dynamic-island {
+  .dynamic-island,
+  .home-indicator {
     display: none;
+  }
+  .tetra-logo-btn {
+    top: max(16px, env(safe-area-inset-top));
+  }
+  .menu-top-bar {
+    top: max(16px, env(safe-area-inset-top));
   }
 }

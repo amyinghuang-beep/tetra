@@ -2,10 +2,9 @@
   'use strict';
 
   const STORAGE_KEYS = {
-    SETTINGS: 'tetra_space_settings_v2',
-    NOTES: 'tetra_space_notes_v2',
-    ACCUM: 'tetra_space_accum_v2',
-    RELEASES: 'tetra_space_releases_v2',
+    SETTINGS: 'tetra_space_settings_v3',
+    TASKS: 'tetra_space_tasks_v3',
+    ACCUM: 'tetra_space_accum_v4',
   };
 
   const UNIFIED_PALETTE = {
@@ -16,9 +15,7 @@
     earthTop: '#f6eedb',
     earthBottom: '#ead9b6',
     horizonLine: 'rgba(255, 255, 255, 0.72)',
-    earthLine: 'rgba(130, 110, 78, 0.13)',
     skyMote: 'rgba(255, 255, 255, 0.52)',
-    tetraRgb: [164, 214, 190],
   };
 
   const FACES = {
@@ -28,10 +25,6 @@
       name: '观真得智',
       stand: '观',
       boundary: '真',
-      fruit: '智',
-      modelDesc: '收集数据（观）→ 预测模型（真：无瑕不轮回）→ 预期结果（智）',
-      inputLabel: '此刻的「观」（观察 / 收集数据 / 临摹对象）',
-      alignPlaceholder: '它如何对齐「真」？或卡在了哪里？',
       defaultStart: '12:00',
       defaultEnd: '16:00',
       palette: UNIFIED_PALETTE,
@@ -42,10 +35,6 @@
       name: '信美得勇',
       stand: '信',
       boundary: '美',
-      fruit: '勇',
-      modelDesc: '收集数据（信）→ 预测模型（美：光明无垢）→ 预期结果（勇）',
-      inputLabel: '此刻的「信」（感知 / 信赖的美与意象）',
-      alignPlaceholder: '它如何对齐「美」？带来怎样的勇气？',
       defaultStart: '06:00',
       defaultEnd: '10:00',
       palette: UNIFIED_PALETTE,
@@ -56,10 +45,6 @@
       name: '化善得仁',
       stand: '化',
       boundary: '善',
-      fruit: '仁',
-      modelDesc: '收集数据（化）→ 预测模型（善：最善的承载）→ 预期结果（仁）',
-      inputLabel: '此刻的「化」（行动 / 转化 / 善的实践）',
-      alignPlaceholder: '它如何对齐「善」？如何抵达「仁」？',
       defaultStart: '16:00',
       defaultEnd: '20:00',
       palette: UNIFIED_PALETTE,
@@ -70,24 +55,26 @@
       name: '恒酣得净',
       stand: '恒',
       boundary: '酣',
-      fruit: '净',
-      modelDesc: '收集数据（恒）→ 预测模型（酣：最酣的沉浸）→ 预期结果（净）',
-      inputLabel: '此刻的「恒」（持续沉浸 / 稳定训练）',
-      alignPlaceholder: '是否已触及「酣」并让震荡停下？',
       defaultStart: '20:00',
       defaultEnd: '06:00',
       palette: UNIFIED_PALETTE,
     },
+    tetra: {
+      id: 'tetra',
+      shortTitle: '四面体',
+      name: '四面体 · 元规划',
+      stand: '体',
+      boundary: '四',
+      defaultStart: '20:00',
+      defaultEnd: '20:00',
+      palette: UNIFIED_PALETTE,
+    },
   };
 
-  const FACE_ORDER = ['zhen', 'mei', 'shan', 'han'];
+  const SCHEDULE_FACES = ['zhen', 'mei', 'shan', 'han'];
+  const ALL_FACES = ['zhen', 'mei', 'shan', 'han', 'tetra'];
 
-  // ================= STATE =================
-  const todayKey = () => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
-
+  // ================= SETTINGS & 24H CYCLE (Starts at 恒酣 start) =================
   const defaultSettings = () => ({
     targetHours: 4,
     slots: {
@@ -118,31 +105,64 @@
   let settings = loadJSON(STORAGE_KEYS.SETTINGS, defaultSettings());
   if (!settings.slots) settings = defaultSettings();
 
-  let notesByFace = loadJSON(STORAGE_KEYS.NOTES, {
+  function parseMinutes(hhmm) {
+    const [h, m] = (hhmm || '00:00').split(':').map(Number);
+    return (h * 60 + m) % 1440;
+  }
+
+  // Daily 24h cycle begins at 恒酣 start time (default 20:00)
+  function getCycleDayKey(now = new Date()) {
+    const hanStart = parseMinutes(settings.slots.han.start);
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const d = new Date(now);
+    if (nowMin < hanStart) {
+      d.setDate(d.getDate() - 1);
+    }
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}@${settings.slots.han.start}`;
+  }
+
+  function freshAccumStore() {
+    return {
+      cycleKey: getCycleDayKey(),
+      minutes: { zhen: 0, mei: 0, shan: 0, han: 0, tetra: 0 },
+      manualOverride: { zhen: false, mei: false, shan: false, han: false, tetra: false },
+    };
+  }
+
+  let accumStore = loadJSON(STORAGE_KEYS.ACCUM, freshAccumStore());
+  if (accumStore.cycleKey !== getCycleDayKey() || !accumStore.manualOverride || accumStore.minutes.tetra === undefined) {
+    accumStore = freshAccumStore();
+    saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+  }
+
+  let tasksByFace = loadJSON(STORAGE_KEYS.TASKS, {
     zhen: [],
     mei: [],
     shan: [],
     han: [],
+    tetra: [],
   });
-
-  let accumStore = loadJSON(STORAGE_KEYS.ACCUM, { date: todayKey(), minutes: { zhen: 0, mei: 0, shan: 0, han: 0 } });
-  if (accumStore.date !== todayKey()) {
-    accumStore = { date: todayKey(), minutes: { zhen: 0, mei: 0, shan: 0, han: 0 } };
-    saveJSON(STORAGE_KEYS.ACCUM, accumStore);
-  }
 
   let currentView = 'face'; // 'face' | 'menu'
   let currentFaceId = 'zhen';
   let snappedFaceId = 'zhen';
+  let selectedLevel = '3';
+  let isPaused = false;
+  let timeUndoStack = [];
   let lastTickTime = Date.now();
 
-  // Face camera: horizon and 观 stay still while yaw rotates sky/expanse & earth meridians
   const faceCam = {
     yaw: 0,
+    pitch: 0.04,
     vx: 0,
+    vy: 0,
   };
 
-  // ================= QUATERNION HELPERS FOR MAGNETIC TETRAHEDRON =================
+  // ================= QUATERNION & 3D HELPERS =================
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
   function quatNormalize(q) {
     const len = Math.hypot(q.x, q.y, q.z, q.w) || 1;
     return { x: q.x / len, y: q.y / len, z: q.z / len, w: q.w / len };
@@ -267,7 +287,6 @@
     };
   }
 
-  // Regular tetrahedron vertices centered at origin
   const TETRA_VERTS = [
     { x: 0, y: -1, z: 0 },
     { x: 0, y: 1 / 3, z: (Math.SQRT2 * 2) / 3 },
@@ -282,7 +301,6 @@
     { id: 'han', indices: [1, 3, 2], opposite: 0, upRef: TETRA_VERTS[1] },
   ];
 
-  // Build canonical target quaternion for each face so its normal faces +Z (viewer) and stays upright
   const TARGET_QUATS = {};
   for (const tf of TETRA_FACES) {
     const opp = TETRA_VERTS[tf.opposite];
@@ -293,68 +311,84 @@
       y: tf.upRef.y - d * zm.y,
       z: tf.upRef.z - d * zm.z,
     });
-    // Screen +Y is down, so desired model vector mapped to +Y is -upProj
     const ym = { x: -upProj.x, y: -upProj.y, z: -upProj.z };
     const xm = vecNormalize(vecCross(ym, zm));
-    const mat = [
+    TARGET_QUATS[tf.id] = mat3ToQuat([
       xm.x, xm.y, xm.z,
       ym.x, ym.y, ym.z,
       zm.x, zm.y, zm.z,
-    ];
-    TARGET_QUATS[tf.id] = mat3ToQuat(mat);
+    ]);
   }
 
   let tetraQuat = { ...TARGET_QUATS.zhen };
   let tetraSpinVel = { x: 0, y: 0 };
+  let manualTargetFace = null;
   let tetraProjectedFaces = [];
 
-  // Sparse gentle clouds for Main Menu
   const clouds = [
-    { x: 70, yRatio: 0.22, scale: 0.88, speed: 5.2, alpha: 0.32, layer: 'back' },
-    { x: 280, yRatio: 0.45, scale: 1.0, speed: 4.0, alpha: 0.26, layer: 'back' },
-    { x: 170, yRatio: 0.55, scale: 0.78, speed: 5.8, alpha: 0.2, layer: 'front' },
+    { x: 70, yRatio: 0.22, scale: 0.88, speed: 5.2, alpha: 0.3, layer: 'back' },
+    { x: 280, yRatio: 0.45, scale: 1.0, speed: 4.0, alpha: 0.24, layer: 'back' },
+    { x: 170, yRatio: 0.55, scale: 0.78, speed: 5.8, alpha: 0.18, layer: 'front' },
   ];
 
-  // Sky motes for Face View
   const skyMotes = Array.from({ length: 64 }, () => ({
     angle: Math.random() * Math.PI * 2,
     heightRatio: 0.08 + Math.random() * 0.82,
-    dist: 240 + Math.random() * 480,
     size: 0.9 + Math.random() * 1.9,
     phase: Math.random() * Math.PI * 2,
   }));
 
   // ================= DOM ELEMENTS =================
   const phoneShell = document.getElementById('phone-shell');
-  const canvas = document.getElementById('space-canvas');
-  const ctx = canvas.getContext('2d');
+  const faceScrollView = document.getElementById('face-scroll-view');
+  const faceHeroSection = document.getElementById('face-hero-section');
+  const faceTasksSection = document.getElementById('face-tasks-section');
+  const menuView = document.getElementById('menu-view');
 
-  const faceHud = document.getElementById('face-hud');
-  const menuHud = document.getElementById('menu-hud');
+  const faceCanvas = document.getElementById('face-canvas');
+  const faceCtx = faceCanvas.getContext('2d');
+  const menuCanvas = document.getElementById('menu-canvas');
+  const menuCtx = menuCanvas.getContext('2d');
 
   const farChar = document.getElementById('far-char');
   const standingChar = document.getElementById('standing-char');
+
+  const faceProgressShell = document.getElementById('face-progress-shell');
+  const faceProgressFrame = document.getElementById('face-progress-frame');
+  const faceInnerTrack = document.getElementById('face-inner-track');
+  const face4hMarker = document.getElementById('face-4h-marker');
   const faceProgressFill = document.getElementById('face-progress-fill');
-  const faceProgressOverflow = document.getElementById('face-progress-overflow');
-  const faceProgressOverflowFill = document.getElementById('face-progress-overflow-fill');
-  const faceProgressCaption = document.getElementById('face-progress-caption');
+  const faceSplitGap = document.getElementById('face-split-gap');
+  const faceProgressExtra = document.getElementById('face-progress-extra');
+  const faceTimeLabelDark = document.getElementById('face-time-label-dark');
+  const faceTimeLabelLight = document.getElementById('face-time-label-light');
+
+  const btnTogglePause = document.getElementById('btn-toggle-pause');
+  const iconPause = document.getElementById('icon-pause');
+  const iconPlay = document.getElementById('icon-play');
+  const btnUndoTime = document.getElementById('btn-undo-time');
+
+  const tasksSectionTitle = document.getElementById('tasks-section-title');
+  const levelSelector = document.getElementById('level-selector');
+  const selectedLevelHint = document.getElementById('selected-level-hint');
+  const taskComposeForm = document.getElementById('task-compose-form');
+  const taskInput = document.getElementById('task-input');
+  const publishedCount = document.getElementById('published-count');
+  const publishedList = document.getElementById('published-list');
 
   const menuFaceTitle = document.getElementById('menu-face-title');
   const menuFaceSubtitle = document.getElementById('menu-face-subtitle');
+  const menuInnerTrack = document.getElementById('menu-inner-track');
+  const menu4hMarker = document.getElementById('menu-4h-marker');
   const menuProgressFill = document.getElementById('menu-progress-fill');
-  const menuProgressOverflow = document.getElementById('menu-progress-overflow');
-  const menuProgressOverflowFill = document.getElementById('menu-progress-overflow-fill');
-  const menuAccumLabel = document.getElementById('menu-accum-label');
+  const menuSplitGap = document.getElementById('menu-split-gap');
+  const menuProgressExtra = document.getElementById('menu-progress-extra');
+  const menuTimeLabelDark = document.getElementById('menu-time-label-dark');
+  const menuTimeLabelLight = document.getElementById('menu-time-label-light');
   const menuFaceDots = document.getElementById('menu-face-dots');
 
-  const practiceDrawer = document.getElementById('practice-drawer');
-  const drawerTitle = document.getElementById('drawer-title');
-  const drawerModelDesc = document.getElementById('drawer-model-desc');
-  const practiceInputLabel = document.getElementById('practice-input-label');
-  const practiceInput = document.getElementById('practice-input');
-  const practiceAlignInput = document.getElementById('practice-align-input');
-  const practiceForm = document.getElementById('practice-form');
-  const practiceList = document.getElementById('practice-list');
+  const btnMenuRelease = document.getElementById('btn-menu-release');
+  const poBtnLabel = document.getElementById('po-btn-label');
 
   const settingsModal = document.getElementById('settings-modal');
   const settingsRows = document.getElementById('settings-rows');
@@ -362,13 +396,25 @@
   const settingsForm = document.getElementById('settings-form');
 
   const releaseModal = document.getElementById('release-modal');
-  const releaseCustomInput = document.getElementById('release-custom-input');
+  const lotusSetup = document.getElementById('lotus-setup');
+  const lotusRunning = document.getElementById('lotus-running');
+  const lotusAlarm = document.getElementById('lotus-alarm');
+  const lotusMinsInput = document.getElementById('lotus-mins-input');
+  const lotusGoalInput = document.getElementById('lotus-goal-input');
+  const lotusStepsInput = document.getElementById('lotus-steps-input');
+  const lotusTimerDisplay = document.getElementById('lotus-timer-display');
+  const lotusActiveGoal = document.getElementById('lotus-active-goal');
+  const lotusStepsChecklist = document.getElementById('lotus-steps-checklist');
+  const alarmGoalDesc = document.getElementById('alarm-goal-desc');
   const toastEl = document.getElementById('toast');
 
-  // ================= TIME & PROGRESS LOGIC =================
-  function parseMinutes(hhmm) {
-    const [h, m] = (hhmm || '00:00').split(':').map(Number);
-    return (h * 60 + m) % 1440;
+  // ================= TIME & 24H CYCLE LOGIC =================
+  function ensureCycleFresh() {
+    const key = getCycleDayKey();
+    if (accumStore.cycleKey !== key) {
+      accumStore = freshAccumStore();
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+    }
   }
 
   function isTimeInSlot(nowMin, startMin, endMin) {
@@ -383,7 +429,7 @@
 
   function detectDefaultFace(now = new Date()) {
     const nowMin = now.getHours() * 60 + now.getMinutes();
-    for (const id of FACE_ORDER) {
+    for (const id of SCHEDULE_FACES) {
       const slot = settings.slots[id];
       if (isTimeInSlot(nowMin, parseMinutes(slot.start), parseMinutes(slot.end))) {
         return { faceId: id, inScheduledSlot: true };
@@ -401,6 +447,10 @@
   }
 
   function getEffectiveMinutes(faceId) {
+    ensureCycleFresh();
+    if (faceId === 'tetra' || accumStore.manualOverride[faceId]) {
+      return Math.max(0, accumStore.minutes[faceId] || 0);
+    }
     const slot = settings.slots[faceId];
     const now = new Date();
     const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -415,43 +465,267 @@
     return sessionMin;
   }
 
-  function applyProgressBar(fillEl, overflowWrapEl, overflowFillEl, minutes, targetHours) {
+  // Fixed-width white-interior bar:
+  // Normal (<=4h): brown pill inside clean white capsule
+  // Overflow (>4h): exact same total length, split proportionally into [4h pill | extra pill]
+  function applyFixedWidthBar(trackEl, fillMainEl, splitGapEl, fillExtraEl, markerEl, darkLabelEl, lightLabelEl, minutes, targetHours, paused = false) {
     const goalMin = Math.max(30, targetHours * 60);
+
     if (minutes <= goalMin) {
-      overflowWrapEl.classList.add('hidden');
-      const pct = Math.min(100, (minutes / goalMin) * 100);
-      fillEl.style.width = `${pct.toFixed(2)}%`;
-      fillEl.style.opacity = pct > 0.15 ? '1' : '0';
+      trackEl.classList.remove('is-overflow');
+      splitGapEl.classList.add('hidden');
+      fillExtraEl.classList.add('hidden');
+      markerEl.classList.add('hidden');
+
+      const pct = clamp((minutes / goalMin) * 100, 0, 100);
+      fillMainEl.style.width = `${pct.toFixed(2)}%`;
+      fillMainEl.style.opacity = pct > 0.15 ? '1' : '0';
+      trackEl.style.setProperty('--fill-pct', `${pct.toFixed(2)}%`);
     } else {
-      fillEl.style.width = '100%';
-      fillEl.style.opacity = '1';
-      overflowWrapEl.classList.remove('hidden');
-      const extraMin = minutes - goalMin;
-      const extraPct = Math.min(100, Math.max(14, (extraMin / goalMin) * 100));
-      overflowFillEl.style.width = `${extraPct.toFixed(2)}%`;
+      trackEl.classList.add('is-overflow');
+      splitGapEl.classList.remove('hidden');
+      fillExtraEl.classList.remove('hidden');
+      markerEl.classList.remove('hidden');
+      markerEl.textContent = `${targetHours}h`;
+
+      // Exact total length split: 4h portion = (goalMin / minutes), extra portion = remainder
+      const mainPct = clamp((goalMin / minutes) * 100, 28, 86);
+      const extraPct = 100 - mainPct;
+      fillMainEl.style.opacity = '1';
+      fillMainEl.style.width = `calc(${mainPct.toFixed(2)}% - 2px)`;
+      fillExtraEl.style.width = `calc(${extraPct.toFixed(2)}% - 2px)`;
+      markerEl.style.left = `${mainPct.toFixed(2)}%`;
+      trackEl.style.setProperty('--fill-pct', '100%');
     }
+
+    const timeText = formatDurationWithSeconds(minutes);
+    const display = paused ? `已暂停 · ${timeText}` : timeText;
+    darkLabelEl.textContent = display;
+    lightLabelEl.textContent = display;
   }
 
   function updateBars() {
     const targetHours = Number(settings.targetHours) || 4;
-    const slot = settings.slots[currentFaceId];
     const faceMins = getEffectiveMinutes(currentFaceId);
 
-    applyProgressBar(faceProgressFill, faceProgressOverflow, faceProgressOverflowFill, faceMins, targetHours);
-    faceProgressCaption.textContent = faceMins > targetHours * 60
-      ? `${slot.start} – ${slot.end} · 已超出 ${targetHours}h（${formatDurationWithSeconds(faceMins)}）`
-      : `${slot.start} – ${slot.end} · ${formatDurationWithSeconds(faceMins)} / ${targetHours}h`;
+    applyFixedWidthBar(
+      faceInnerTrack,
+      faceProgressFill,
+      faceSplitGap,
+      faceProgressExtra,
+      face4hMarker,
+      faceTimeLabelDark,
+      faceTimeLabelLight,
+      faceMins,
+      targetHours,
+      isPaused
+    );
 
     const snapFace = FACES[snappedFaceId];
-    const snapSlot = settings.slots[snappedFaceId];
     const snapMins = getEffectiveMinutes(snappedFaceId);
     menuFaceTitle.textContent = snapFace.shortTitle;
-    menuFaceSubtitle.textContent = `${snapFace.name} · ${snapSlot.start} – ${snapSlot.end}`;
-    applyProgressBar(menuProgressFill, menuProgressOverflow, menuProgressOverflowFill, snapMins, targetHours);
-    menuAccumLabel.textContent = snapMins > targetHours * 60
-      ? `已累积时间 · ${formatDurationWithSeconds(snapMins)}（已越过 ${targetHours}h）`
-      : `已累积时间 · ${formatDurationWithSeconds(snapMins)}`;
+    if (snappedFaceId === 'tetra') {
+      menuFaceSubtitle.textContent = `四面体 · 元规划（以 ${settings.slots.han.start} 起 24h）`;
+    } else {
+      const snapSlot = settings.slots[snappedFaceId];
+      menuFaceSubtitle.textContent = `${snapFace.name} · ${snapSlot.start} – ${snapSlot.end}`;
+    }
+
+    applyFixedWidthBar(
+      menuInnerTrack,
+      menuProgressFill,
+      menuSplitGap,
+      menuProgressExtra,
+      menu4hMarker,
+      menuTimeLabelDark,
+      menuTimeLabelLight,
+      snapMins,
+      targetHours,
+      isPaused && snappedFaceId === currentFaceId
+    );
+
+    const hasUndo = timeUndoStack.some((item) => item.faceId === currentFaceId);
+    btnUndoTime.classList.toggle('hidden', !hasUndo);
   }
+
+  // ================= PAUSE / SCRUB / UNDO =================
+  function syncPauseUI() {
+    iconPause.classList.toggle('hidden', isPaused);
+    iconPlay.classList.toggle('hidden', !isPaused);
+    btnTogglePause.classList.toggle('is-paused', isPaused);
+  }
+
+  btnTogglePause.addEventListener('click', () => {
+    if (!isPaused) {
+      accumStore.minutes[currentFaceId] = getEffectiveMinutes(currentFaceId);
+      accumStore.manualOverride[currentFaceId] = true;
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+      isPaused = true;
+      showToast('已暂停时间累积');
+    } else {
+      isPaused = false;
+      lastTickTime = Date.now();
+      showToast('继续累积时间');
+    }
+    syncPauseUI();
+    updateBars();
+  });
+
+  const scrub = {
+    active: false,
+    startMins: 0,
+    prevOverride: false,
+    maxScaleMins: 240,
+  };
+
+  function scrubToClientX(clientX) {
+    const rect = faceProgressFrame.getBoundingClientRect();
+    const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+    accumStore.minutes[currentFaceId] = ratio * scrub.maxScaleMins;
+    accumStore.manualOverride[currentFaceId] = true;
+    updateBars();
+  }
+
+  faceProgressShell.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    const targetHours = Number(settings.targetHours) || 4;
+    const goalMin = targetHours * 60;
+    const curMins = getEffectiveMinutes(currentFaceId);
+
+    scrub.active = true;
+    scrub.startMins = curMins;
+    scrub.prevOverride = !!accumStore.manualOverride[currentFaceId];
+    scrub.maxScaleMins = curMins > goalMin ? curMins * 1.15 : goalMin;
+
+    faceProgressFrame.classList.add('is-scrubbing');
+    if (navigator.vibrate) navigator.vibrate(12);
+    faceProgressShell.setPointerCapture(e.pointerId);
+    scrubToClientX(e.clientX);
+  });
+
+  faceProgressShell.addEventListener('pointermove', (e) => {
+    if (!scrub.active) return;
+    e.stopPropagation();
+    scrubToClientX(e.clientX);
+  });
+
+  function finishScrub() {
+    if (!scrub.active) return;
+    scrub.active = false;
+    faceProgressFrame.classList.remove('is-scrubbing');
+
+    const newMins = accumStore.minutes[currentFaceId];
+    if (Math.abs(newMins - scrub.startMins) > 0.02) {
+      timeUndoStack.push({
+        faceId: currentFaceId,
+        prevMinutes: scrub.startMins,
+        prevOverride: scrub.prevOverride,
+      });
+      if (timeUndoStack.length > 20) timeUndoStack.shift();
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+      showToast('已重编累积时间（可点右侧撤回）');
+    }
+    updateBars();
+  }
+
+  faceProgressShell.addEventListener('pointerup', (e) => {
+    e.stopPropagation();
+    finishScrub();
+  });
+  faceProgressShell.addEventListener('pointercancel', finishScrub);
+
+  btnUndoTime.addEventListener('click', () => {
+    for (let i = timeUndoStack.length - 1; i >= 0; i--) {
+      if (timeUndoStack[i].faceId === currentFaceId) {
+        const entry = timeUndoStack.splice(i, 1)[0];
+        accumStore.minutes[currentFaceId] = entry.prevMinutes;
+        accumStore.manualOverride[currentFaceId] = entry.prevOverride;
+        saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+        if (navigator.vibrate) navigator.vibrate(8);
+        updateBars();
+        showToast('已撤回上一次时间调整');
+        return;
+      }
+    }
+  });
+
+  // ================= LONG-PAGE LEVEL TASKS (3 4 5 7 8) =================
+  levelSelector.addEventListener('click', (e) => {
+    const btn = e.target.closest('.level-btn');
+    if (!btn) return;
+    selectedLevel = btn.dataset.level;
+    levelSelector.querySelectorAll('.level-btn').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    selectedLevelHint.textContent = `当前层次：Level ${selectedLevel}`;
+  });
+
+  function renderPublishedTasks() {
+    const face = FACES[currentFaceId];
+    const list = tasksByFace[currentFaceId] || [];
+    tasksSectionTitle.textContent = `${face.name} · 层次任务`;
+    publishedCount.textContent = `${list.length} 条`;
+
+    publishedList.innerHTML = '';
+    if (list.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'published-card';
+      empty.innerHTML = `<div class="published-body" style="opacity:0.58">还没有已发布的细分任务。选择上方 3 / 4 / 5 / 7 / 8 层次并发布第一条吧。</div>`;
+      publishedList.appendChild(empty);
+      return;
+    }
+
+    for (const item of list) {
+      const li = document.createElement('li');
+      li.className = `published-card ${item.done ? 'done' : ''}`;
+      li.innerHTML = `
+        <div class="published-card-top">
+          <span class="published-level-pill">Level ${escapeHTML(String(item.level))}</span>
+          <span class="published-time">${escapeHTML(item.time)}</span>
+        </div>
+        <div class="published-body">${escapeHTML(item.text)}</div>
+        <div class="published-foot">
+          <button type="button" class="card-action-btn delete-btn">删除</button>
+          <button type="button" class="card-action-btn toggle-done">${item.done ? '已完成' : '标记完成'}</button>
+        </div>
+      `;
+      li.querySelector('.toggle-done').addEventListener('click', () => {
+        item.done = !item.done;
+        saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+        renderPublishedTasks();
+      });
+      li.querySelector('.delete-btn').addEventListener('click', () => {
+        tasksByFace[currentFaceId] = (tasksByFace[currentFaceId] || []).filter((t) => t.id !== item.id);
+        saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+        renderPublishedTasks();
+      });
+      publishedList.appendChild(li);
+    }
+  }
+
+  taskComposeForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = taskInput.value.trim();
+    if (!text) return;
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    tasksByFace[currentFaceId] = tasksByFace[currentFaceId] || [];
+    tasksByFace[currentFaceId].unshift({
+      id: Date.now(),
+      level: selectedLevel,
+      text,
+      time: timeStr,
+      done: false,
+    });
+    saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+    taskInput.value = '';
+    renderPublishedTasks();
+    showToast(`已发布 Level ${selectedLevel} 任务`);
+  });
+
+  document.getElementById('btn-scroll-down').addEventListener('click', () => {
+    faceTasksSection.scrollIntoView({ behavior: 'smooth' });
+  });
 
   // ================= VIEW SWITCHING =================
   function enterFace(faceId, { resetCam = true, announce = false } = {}) {
@@ -466,35 +740,46 @@
 
     if (resetCam) {
       faceCam.yaw = 0;
+      faceCam.pitch = 0.04;
       faceCam.vx = 0;
+      faceCam.vy = 0;
+      farFloat.x = 0;
+      farFloat.y = 0;
+      farFloat.vx = 0;
+      farFloat.vy = 0;
+      farFloat.lagX = 0;
+      farFloat.lagY = 0;
     }
 
-    faceHud.classList.add('active');
-    menuHud.classList.remove('active');
-    renderPracticeList();
+    faceScrollView.scrollTop = 0;
+    faceScrollView.classList.add('active');
+    menuView.classList.remove('active');
+    renderPublishedTasks();
+    syncPauseUI();
     updateBars();
 
     if (announce) {
-      showToast(`已站在「${face.boundary}」之面 · ${face.name}`);
+      showToast(faceId === 'tetra' ? '已进入「四面体」规划空间' : `已站在「${face.boundary}」之面 · ${face.name}`);
     }
   }
 
   function enterMenu() {
     currentView = 'menu';
     document.body.dataset.view = 'menu';
-    snappedFaceId = currentFaceId;
-    tetraQuat = { ...TARGET_QUATS[currentFaceId] };
+    snappedFaceId = currentFaceId === 'tetra' ? 'zhen' : currentFaceId;
+    tetraQuat = { ...TARGET_QUATS[snappedFaceId] };
     tetraSpinVel = { x: 0, y: 0 };
+    manualTargetFace = null;
 
-    faceHud.classList.remove('active');
-    menuHud.classList.add('active');
+    faceScrollView.classList.remove('active');
+    menuView.classList.add('active');
     renderMenuDots();
     updateBars();
   }
 
   function renderMenuDots() {
     menuFaceDots.innerHTML = '';
-    for (const id of FACE_ORDER) {
+    for (const id of SCHEDULE_FACES) {
       const face = FACES[id];
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -503,78 +788,194 @@
       btn.title = face.name;
       btn.addEventListener('click', () => {
         snappedFaceId = id;
+        manualTargetFace = id;
         tetraSpinVel = { x: 0, y: 0 };
         renderMenuDots();
         updateBars();
       });
       menuFaceDots.appendChild(btn);
     }
+
+    // Dedicated 「四面体」 planning button
+    const tetraBtn = document.createElement('button');
+    tetraBtn.type = 'button';
+    tetraBtn.className = 'menu-dot-btn tetra-special-btn';
+    tetraBtn.textContent = '四面体';
+    tetraBtn.title = '进入四面体规划与计时空间';
+    tetraBtn.addEventListener('click', () => {
+      enterFace('tetra', { resetCam: true, announce: true });
+    });
+    menuFaceDots.appendChild(tetraBtn);
   }
 
-  // ================= PRACTICE DRAWER =================
-  function renderPracticeList() {
-    const face = FACES[currentFaceId];
-    const items = notesByFace[currentFaceId] || [];
+  // ================= LOTUS COUNTDOWN & ALARM (破 · 莲花倒计时) =================
+  const lotus = {
+    state: 'setup', // 'setup' | 'running' | 'alarm'
+    endTimeMs: 0,
+    remainingSec: 300,
+    goal: '',
+    steps: [],
+    audioCtx: null,
+    alarmInterval: null,
+  };
 
-    drawerTitle.textContent = `${face.name} · 三要素训练`;
-    drawerModelDesc.textContent = face.modelDesc;
-    practiceInputLabel.textContent = face.inputLabel;
-    practiceAlignInput.placeholder = face.alignPlaceholder;
+  function playAlarmChime() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!lotus.audioCtx) lotus.audioCtx = new AudioCtx();
+      if (lotus.audioCtx.state === 'suspended') lotus.audioCtx.resume();
 
-    practiceList.innerHTML = '';
-    if (items.length === 0) {
-      const empty = document.createElement('li');
-      empty.className = 'practice-item';
-      empty.innerHTML = `<div class="practice-item-align">写下此刻「${face.stand}」的收集或临摹对象，对齐「${face.boundary}」。</div>`;
-      practiceList.appendChild(empty);
-      return;
-    }
-
-    for (const item of items) {
-      const li = document.createElement('li');
-      li.className = `practice-item ${item.settled ? 'settled' : ''}`;
-      li.innerHTML = `
-        <div class="practice-item-text">${escapeHTML(item.text)}</div>
-        ${item.align ? `<div class="practice-item-align">对齐「${face.boundary}」：${escapeHTML(item.align)}</div>` : ''}
-        <div class="practice-item-foot">
-          <span class="practice-item-time">${item.time}</span>
-          <button type="button" class="settle-btn">${item.settled ? `已入识 · 得${face.fruit}` : `标记入识（得${face.fruit}）`}</button>
-        </div>
-      `;
-      li.querySelector('.settle-btn').addEventListener('click', () => {
-        item.settled = !item.settled;
-        saveJSON(STORAGE_KEYS.NOTES, notesByFace);
-        renderPracticeList();
-        if (item.settled) {
-          showToast(`摸到容器边界，已得「${face.fruit}」`);
-        }
+      const now = lotus.audioCtx.currentTime;
+      // Urgent crisp double temple-bell / alarm tone
+      [880, 1174.66].forEach((freq, idx) => {
+        const osc = lotus.audioCtx.createOscillator();
+        const gain = lotus.audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.22);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.22);
+        gain.gain.exponentialRampToValueAtTime(0.32, now + idx * 0.22 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.22 + 0.45);
+        osc.connect(gain);
+        gain.connect(lotus.audioCtx.destination);
+        osc.start(now + idx * 0.22);
+        osc.stop(now + idx * 0.22 + 0.48);
       });
-      practiceList.appendChild(li);
+    } catch {
+      // Ignore audio restrictions
+    }
+    if (navigator.vibrate) navigator.vibrate([260, 120, 260, 120, 320]);
+  }
+
+  function startAlarmSound() {
+    stopAlarmSound();
+    playAlarmChime();
+    lotus.alarmInterval = setInterval(playAlarmChime, 1300);
+  }
+
+  function stopAlarmSound() {
+    if (lotus.alarmInterval) {
+      clearInterval(lotus.alarmInterval);
+      lotus.alarmInterval = null;
     }
   }
 
-  practiceForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const text = practiceInput.value.trim();
-    if (!text) return;
+  function formatMMSS(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  }
 
-    const align = practiceAlignInput.value.trim();
-    const now = new Date();
-    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  function syncLotusUI() {
+    lotusSetup.classList.toggle('hidden', lotus.state !== 'setup');
+    lotusRunning.classList.toggle('hidden', lotus.state !== 'running');
+    lotusAlarm.classList.toggle('hidden', lotus.state !== 'alarm');
 
-    notesByFace[currentFaceId] = notesByFace[currentFaceId] || [];
-    notesByFace[currentFaceId].unshift({ id: Date.now(), text, align, time: timeStr, settled: false });
-    saveJSON(STORAGE_KEYS.NOTES, notesByFace);
-    practiceInput.value = '';
-    practiceAlignInput.value = '';
-    renderPracticeList();
-    showToast('已落入当前面向');
+    btnMenuRelease.classList.toggle('lotus-active', lotus.state === 'running');
+    btnMenuRelease.classList.toggle('lotus-ringing', lotus.state === 'alarm');
+
+    if (lotus.state === 'setup') {
+      poBtnLabel.textContent = '破';
+    } else if (lotus.state === 'running') {
+      const mmss = formatMMSS(lotus.remainingSec);
+      lotusTimerDisplay.textContent = mmss;
+      poBtnLabel.textContent = `破 ${mmss}`;
+    } else {
+      poBtnLabel.textContent = '破 · 响铃';
+    }
+  }
+
+  function renderLotusChecklist() {
+    lotusActiveGoal.textContent = `目标：${lotus.goal || '速战速决，不沉迷'}`;
+    lotusStepsChecklist.innerHTML = '';
+    lotus.steps.forEach((step) => {
+      const li = document.createElement('li');
+      li.className = `lotus-step-item ${step.done ? 'checked' : ''}`;
+      li.innerHTML = `<input type="checkbox" ${step.done ? 'checked' : ''} style="width:16px;height:16px;flex-shrink:0;" /><span>${escapeHTML(step.text)}</span>`;
+      li.addEventListener('click', () => {
+        step.done = !step.done;
+        renderLotusChecklist();
+      });
+      lotusStepsChecklist.appendChild(li);
+    });
+  }
+
+  document.querySelectorAll('[data-mins]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-mins]').forEach((b) => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      lotusMinsInput.value = btn.dataset.mins;
+    });
   });
+
+  document.getElementById('lotus-app-chips').addEventListener('click', (e) => {
+    const btn = e.target.closest('.chip-btn');
+    if (!btn) return;
+    document.querySelectorAll('#lotus-app-chips .chip-btn').forEach((b) => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    const appName = btn.dataset.app;
+    if (!lotusGoalInput.value.trim()) {
+      lotusGoalInput.value = `用${appName}办完即退并卸载`;
+    } else if (!lotusGoalInput.value.includes(appName)) {
+      lotusGoalInput.value = `${appName}：${lotusGoalInput.value}`;
+    }
+  });
+
+  document.getElementById('btn-start-lotus').addEventListener('click', () => {
+    // Unlock AudioContext on user gesture so alarm plays reliably on iOS Safari
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx && !lotus.audioCtx) lotus.audioCtx = new AudioCtx();
+      if (lotus.audioCtx && lotus.audioCtx.state === 'suspended') lotus.audioCtx.resume();
+    } catch {}
+
+    const mins = clamp(Number(lotusMinsInput.value) || 5, 1, 120);
+    lotus.remainingSec = mins * 60;
+    lotus.endTimeMs = Date.now() + lotus.remainingSec * 1000;
+    lotus.goal = lotusGoalInput.value.trim() || '快速办完琐事，不沉迷信息流';
+    const rawSteps = lotusStepsInput.value.split('\n').map((s) => s.trim()).filter(Boolean);
+    lotus.steps = (rawSteps.length ? rawSteps : ['1. 直接直奔目标完成操作', '2. 立刻关闭并卸载该垃圾 App']).map((text) => ({ text, done: false }));
+    lotus.state = 'running';
+
+    renderLotusChecklist();
+    syncLotusUI();
+    showToast(`莲花倒计时已开启（${mins} 分钟）`);
+  });
+
+  function resetLotusToSetup(msg) {
+    stopAlarmSound();
+    lotus.state = 'setup';
+    lotus.remainingSec = (Number(lotusMinsInput.value) || 5) * 60;
+    syncLotusUI();
+    closeSheet(releaseModal);
+    if (msg) showToast(msg);
+  }
+
+  document.getElementById('btn-finish-lotus').addEventListener('click', () => {
+    resetLotusToSetup('任务完成！记得立刻卸载垃圾 App，回归神庙');
+  });
+
+  document.getElementById('btn-stop-alarm').addEventListener('click', () => {
+    resetLotusToSetup('已终止闹钟，欢迎回到四面体神庙');
+  });
+
+  function tickLotusCountdown() {
+    if (lotus.state !== 'running') return;
+    lotus.remainingSec = Math.max(0, (lotus.endTimeMs - Date.now()) / 1000);
+    if (lotus.remainingSec <= 0) {
+      lotus.state = 'alarm';
+      alarmGoalDesc.textContent = `原定目标「${lotus.goal}」已达阈值！请立刻关闭并卸载该垃圾 App，马上回到四面体神庙。`;
+      openSheet(releaseModal);
+      startAlarmSound();
+    }
+    syncLotusUI();
+  }
 
   // ================= SETTINGS MODAL =================
   function openSettings() {
     settingsRows.innerHTML = '';
-    for (const id of FACE_ORDER) {
+    for (const id of SCHEDULE_FACES) {
       const face = FACES[id];
       const slot = settings.slots[id];
       const row = document.createElement('div');
@@ -600,35 +1001,14 @@
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
     closeSheet(settingsModal);
     updateBars();
-    showToast('默认时段与目标已更新');
+    showToast('默认时段与 24h 起点已更新');
   });
 
   document.getElementById('btn-reset-settings').addEventListener('click', () => {
     settings = defaultSettings();
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
     openSettings();
-    showToast('已恢复默认设置（4h 基准）');
-  });
-
-  // ================= SMALL CONTAINER RELEASE =================
-  document.getElementById('release-chips').addEventListener('click', (e) => {
-    const btn = e.target.closest('.chip-btn');
-    if (!btn) return;
-    document.querySelectorAll('.chip-btn').forEach((c) => c.classList.remove('selected'));
-    btn.classList.add('selected');
-    releaseCustomInput.value = btn.dataset.chip || '';
-  });
-
-  document.getElementById('btn-confirm-release').addEventListener('click', () => {
-    const label = releaseCustomInput.value.trim() || '狭小震荡容器';
-    const releases = loadJSON(STORAGE_KEYS.RELEASES, []);
-    releases.unshift({ label, time: new Date().toISOString() });
-    saveJSON(STORAGE_KEYS.RELEASES, releases.slice(0, 50));
-
-    releaseCustomInput.value = '';
-    document.querySelectorAll('.chip-btn').forEach((c) => c.classList.remove('selected'));
-    closeSheet(releaseModal);
-    showToast(`已放下「${label}」`);
+    showToast('已恢复默认设置（恒酣 20:00 起 24h）');
   });
 
   // ================= SHEET & BUTTON WIRING =================
@@ -643,8 +1023,10 @@
   }
 
   document.getElementById('btn-to-menu').addEventListener('click', enterMenu);
-  document.getElementById('btn-standing-practice').addEventListener('click', () => openSheet(practiceDrawer));
-  document.getElementById('btn-menu-release').addEventListener('click', () => openSheet(releaseModal));
+  btnMenuRelease.addEventListener('click', () => {
+    syncLotusUI();
+    openSheet(releaseModal);
+  });
   document.getElementById('btn-open-settings').addEventListener('click', openSettings);
   document.getElementById('btn-enter-snapped').addEventListener('click', () => {
     enterFace(snappedFaceId, { resetCam: true, announce: true });
@@ -662,7 +1044,7 @@
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
   }
 
   function escapeHTML(str) {
@@ -675,90 +1057,141 @@
     }[ch]));
   }
 
-  // ================= CANVAS SIZING TO IPHONE 17 SHELL =================
+  // ================= CANVAS SIZING =================
   let width = 402;
   let height = 874;
   let dpr = 1;
 
-  function resizeCanvas() {
+  function resizeCanvases() {
     const rect = phoneShell.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = rect.width;
     height = rect.height;
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    [faceCanvas, menuCanvas].forEach((c) => {
+      c.width = Math.floor(width * dpr);
+      c.height = Math.floor(height * dpr);
+    });
+    faceCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    menuCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  const ro = new ResizeObserver(resizeCanvas);
+  const ro = new ResizeObserver(resizeCanvases);
   ro.observe(phoneShell);
-  window.addEventListener('resize', resizeCanvas);
-  resizeCanvas();
+  window.addEventListener('resize', resizeCanvases);
+  resizeCanvases();
 
-  // ================= POINTER DRAG INTERACTION =================
-  const pointer = {
-    down: false,
-    lastX: 0,
-    lastY: 0,
-    movedDist: 0,
-  };
+  // ================= POINTER INTERACTIONS =================
+  // 1. Face Canvas: drag green sky-ground plane in 3D (yaw + vertical pitch);
+  //    vertical drag starting on the lower beige earth scrolls the long page smoothly!
+  const facePtr = { down: false, lastX: 0, lastY: 0, scrollMode: false };
+  const farFloat = { x: 0, y: 0, vx: 0, vy: 0, lagX: 0, lagY: 0 };
 
-  function getLocalXY(e) {
-    const rect = canvas.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  }
-
-  canvas.addEventListener('pointerdown', (e) => {
-    const pos = getLocalXY(e);
-    pointer.down = true;
-    pointer.lastX = pos.x;
-    pointer.lastY = pos.y;
-    pointer.movedDist = 0;
-    canvas.setPointerCapture(e.pointerId);
+  faceCanvas.addEventListener('pointerdown', (e) => {
+    const rect = faceCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    facePtr.down = true;
+    facePtr.lastX = x;
+    facePtr.lastY = y;
+    facePtr.scrollMode = y > height * 0.71;
+    faceCanvas.setPointerCapture(e.pointerId);
   });
 
-  canvas.addEventListener('pointermove', (e) => {
-    if (!pointer.down) return;
-    const pos = getLocalXY(e);
-    const dx = pos.x - pointer.lastX;
-    const dy = pos.y - pointer.lastY;
-    pointer.lastX = pos.x;
-    pointer.lastY = pos.y;
-    pointer.movedDist += Math.hypot(dx, dy);
+  faceCanvas.addEventListener('pointermove', (e) => {
+    if (!facePtr.down) return;
+    const rect = faceCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const dx = x - facePtr.lastX;
+    const dy = y - facePtr.lastY;
+    facePtr.lastX = x;
+    facePtr.lastY = y;
 
-    if (currentView === 'face') {
-      // Rotate surrounding expanse/meridians while horizon & 观 stay still
-      faceCam.vx = -dx * 0.0055;
-      faceCam.yaw += faceCam.vx;
-    } else {
-      // Rotate 3D tetrahedron in space via quaternion trackball
-      const rx = dy * 0.011;
-      const ry = dx * 0.011;
+    if (facePtr.scrollMode) {
+      faceScrollView.scrollTop -= dy;
+      return;
+    }
+
+    if (currentFaceId === 'tetra') {
+      // Same natural hand-velocity rotation as the main tetrahedron temple
+      const rx = -dy * 0.0115;
+      const ry = dx * 0.0115;
       const qy = quatFromAxisAngle(0, 1, 0, ry);
       const qx = quatFromAxisAngle(1, 0, 0, rx);
       tetraQuat = quatNormalize(quatMultiply(qy, quatMultiply(qx, tetraQuat)));
       tetraSpinVel = { x: rx, y: ry };
-      updateNearestSnappedFace();
+      manualTargetFace = null;
+      return;
     }
+
+    faceCam.vx = -dx * 0.0055;
+    faceCam.vy = dy * 0.0032;
+    faceCam.yaw += faceCam.vx;
+    faceCam.pitch = clamp(faceCam.pitch + faceCam.vy, -0.34, 0.44);
+
+    // Distant floating character drifts slightly with view rotation, then lags back to center
+    farFloat.lagX = clamp(farFloat.lagX + dx * 0.68, -76, 76);
+    farFloat.lagY = clamp(farFloat.lagY + dy * 0.36, -38, 38);
   });
 
-  canvas.addEventListener('pointerup', (e) => {
-    if (!pointer.down) return;
-    pointer.down = false;
+  faceCanvas.addEventListener('pointerup', () => { facePtr.down = false; });
+  faceCanvas.addEventListener('pointercancel', () => { facePtr.down = false; });
 
-    if (currentView === 'menu' && pointer.movedDist < 8) {
-      const pos = getLocalXY(e);
-      const hitId = hitTestTetraFace(pos.x, pos.y);
+  // 2. Menu Canvas: drag rotates mutton-fat jade tetrahedron (down = down);
+  //    tap ON a face enters that face; tap OUTSIDE tetrahedron enters 「四面体」 planning space!
+  const menuPtr = { down: false, lastX: 0, lastY: 0, movedDist: 0 };
+
+  menuCanvas.addEventListener('pointerdown', (e) => {
+    const rect = menuCanvas.getBoundingClientRect();
+    menuPtr.down = true;
+    menuPtr.lastX = e.clientX - rect.left;
+    menuPtr.lastY = e.clientY - rect.top;
+    menuPtr.movedDist = 0;
+    manualTargetFace = null;
+    menuCanvas.setPointerCapture(e.pointerId);
+  });
+
+  menuCanvas.addEventListener('pointermove', (e) => {
+    if (!menuPtr.down) return;
+    const rect = menuCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const dx = x - menuPtr.lastX;
+    const dy = y - menuPtr.lastY;
+    menuPtr.lastX = x;
+    menuPtr.lastY = y;
+    menuPtr.movedDist += Math.hypot(dx, dy);
+
+    const rx = -dy * 0.0115;
+    const ry = dx * 0.0115;
+    const qy = quatFromAxisAngle(0, 1, 0, ry);
+    const qx = quatFromAxisAngle(1, 0, 0, rx);
+    tetraQuat = quatNormalize(quatMultiply(qy, quatMultiply(qx, tetraQuat)));
+    tetraSpinVel = { x: rx, y: ry };
+    updateNearestSnappedFace();
+  });
+
+  menuCanvas.addEventListener('pointerup', (e) => {
+    if (!menuPtr.down) return;
+    menuPtr.down = false;
+
+    if (menuPtr.movedDist < 8) {
+      const rect = menuCanvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const hitId = hitTestTetraFace(x, y);
       if (hitId) {
         enterFace(hitId, { resetCam: true, announce: true });
+      } else {
+        // Clicking outside the tetrahedron enters the dedicated 「四面体」 planning timer space!
+        enterFace('tetra', { resetCam: true, announce: true });
       }
     }
   });
 
-  canvas.addEventListener('pointercancel', () => {
-    pointer.down = false;
-  });
+  menuCanvas.addEventListener('pointercancel', () => { menuPtr.down = false; });
 
   function updateNearestSnappedFace() {
     const mat = quatToMat3(tetraQuat);
@@ -798,7 +1231,7 @@
     return null;
   }
 
-  // ================= SCENE 1: VAST HORIZONTAL GREEN PLAIN + CURVED FOREGROUND =================
+  // ================= SCENE 1: VAST HORIZONTAL GREEN PLAIN WITH VERTICAL PITCH =================
   function clipAndProjectPlaneSeg(x1, z1, x2, z2, yaw, farY, depthScale) {
     const cy = Math.cos(yaw);
     const sy = Math.sin(yaw);
@@ -808,7 +1241,7 @@
     const rx2 = x2 * cy - z2 * sy;
     const rz2 = x2 * sy + z2 * cy;
 
-    const nearZ = 82;
+    const nearZ = 80;
     if (rz1 < nearZ && rz2 < nearZ) return null;
 
     let ax = rx1, az = rz1, bx = rx2, bz = rz2;
@@ -830,31 +1263,47 @@
   }
 
   function renderFaceScene(nowSec) {
-    const face = FACES[currentFaceId];
-    const pal = face.palette;
+    const ctx = faceCtx;
+    const pal = FACES[currentFaceId].palette;
 
-    if (!pointer.down) {
+    if (!facePtr.down) {
       faceCam.yaw += faceCam.vx;
+      faceCam.pitch = clamp(faceCam.pitch + faceCam.vy, -0.34, 0.44);
       faceCam.vx *= 0.92;
+      faceCam.vy *= 0.9;
     }
 
-    // Curved foreground boundary around ~71.5% down the screen (stay still!)
+    // Update distant floating character (真/美/善/酣/四) with dreamy spring lag back to center
+    const floatDecay = facePtr.down ? 0.972 : 0.952;
+    farFloat.lagX *= floatDecay;
+    farFloat.lagY *= floatDecay;
+    const targetFloatX = farFloat.lagX;
+    const targetFloatY = farFloat.lagY + (faceCam.pitch - 0.04) * 38;
+    farFloat.vx = (farFloat.vx + (targetFloatX - farFloat.x) * 0.036) * 0.86;
+    farFloat.vy = (farFloat.vy + (targetFloatY - farFloat.y) * 0.036) * 0.86;
+    farFloat.x += farFloat.vx;
+    farFloat.y += farFloat.vy;
+
+    const hoverX = Math.sin(nowSec * 0.75) * 2.2;
+    const hoverY = Math.sin(nowSec * 1.18) * 5.0;
+    const tiltDeg = clamp(farFloat.vx * 0.52, -4.2, 4.2);
+    farChar.style.transform = `translate3d(${(farFloat.x + hoverX).toFixed(2)}px, ${(farFloat.y + hoverY).toFixed(2)}px, 0) rotate(${tiltDeg.toFixed(2)}deg)`;
+
     const horizonY = height * 0.715;
     const edgeY = horizonY + 14;
-    const ctrlY = horizonY - 28; // Quadratic curve apex at horizonY - 7
-    const farY = height * 0.03;  // Infinite far horizon near top of screen
-    const depthScale = (horizonY - farY) * 112;
+    const ctrlY = horizonY - 28;
+    const farY = clamp(height * (0.04 + faceCam.pitch * 0.36), -height * 0.14, horizonY - 140);
+    const depthScale = (horizonY - farY) * (112 - faceCam.pitch * 44);
 
-    // 1. Vast Green Horizontal Ground Expanse with Far-Distance Shading
+    // Green ground expanse
     const skyGrad = ctx.createLinearGradient(0, 0, 0, edgeY);
     skyGrad.addColorStop(0, pal.topShade);
-    skyGrad.addColorStop(0.26, pal.skyTop);
-    skyGrad.addColorStop(0.72, pal.skyMid);
+    skyGrad.addColorStop(clamp(0.24 + faceCam.pitch * 0.18, 0.1, 0.42), pal.skyTop);
+    skyGrad.addColorStop(0.74, pal.skyMid);
     skyGrad.addColorStop(1, pal.horizonMist);
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, width, edgeY + 2);
 
-    // 2. Vast Horizontal 3D Perspective Ground Grid (receding flat away from 观 toward 真)
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -870,9 +1319,8 @@
 
     for (let v = -extent; v <= extent; v += step) {
       const isMajor = Math.round(v / step) % 2 === 0;
-      ctx.strokeStyle = isMajor ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.11)';
+      ctx.strokeStyle = isMajor ? 'rgba(255, 255, 255, 0.21)' : 'rgba(255, 255, 255, 0.11)';
 
-      // X-parallel grid lines
       const segX = clipAndProjectPlaneSeg(-extent, v, extent, v, faceCam.yaw, farY, depthScale);
       if (segX) {
         ctx.beginPath();
@@ -881,7 +1329,6 @@
         ctx.stroke();
       }
 
-      // Z-parallel grid lines
       const segZ = clipAndProjectPlaneSeg(v, -extent, v, extent, faceCam.yaw, farY, depthScale);
       if (segZ) {
         ctx.beginPath();
@@ -891,15 +1338,14 @@
       }
     }
 
-    // Top-edge atmospheric depth shading over the receding horizon ("shading 变暗以表现远近关系")
-    const depthVeil = ctx.createLinearGradient(0, 0, 0, height * 0.25);
-    depthVeil.addColorStop(0, 'rgba(30, 52, 46, 0.52)');
+    const veilBottom = Math.max(height * 0.22, farY + height * 0.22);
+    const depthVeil = ctx.createLinearGradient(0, 0, 0, veilBottom);
+    depthVeil.addColorStop(0, 'rgba(28, 48, 43, 0.52)');
     depthVeil.addColorStop(0.55, 'rgba(46, 78, 69, 0.22)');
     depthVeil.addColorStop(1, 'rgba(46, 78, 69, 0)');
     ctx.fillStyle = depthVeil;
-    ctx.fillRect(0, 0, width, height * 0.25);
+    ctx.fillRect(0, 0, width, veilBottom);
 
-    // Subtle light motes drifting low across the vast plain
     for (const m of skyMotes) {
       const relAngle = Math.atan2(Math.sin(m.angle - faceCam.yaw), Math.cos(m.angle - faceCam.yaw));
       if (Math.abs(relAngle) > 0.95) continue;
@@ -915,7 +1361,7 @@
     ctx.restore();
     ctx.globalAlpha = 1;
 
-    // 3. Lower Curved Warm Earth Foreground (地面是弧的，没有网格线)
+    // Curved beige foreground (no grid lines) flowing seamlessly into Page 2 (#ead9b6)
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(0, edgeY);
@@ -931,7 +1377,6 @@
     ctx.fill();
     ctx.restore();
 
-    // 4. Steady Curved Boundary Arc (stay still!)
     ctx.strokeStyle = pal.horizonLine;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -940,8 +1385,8 @@
     ctx.stroke();
   }
 
-  // ================= SCENE 2: ROLLING CLOUDS + MAGNETIC TETRAHEDRON =================
-  function drawCloud(c, alphaMul = 1) {
+  // ================= SCENE 2: MUTTON-FAT WHITE JADE TETRAHEDRON TEMPLE (羊脂白玉神庙) =================
+  function drawCloud(ctx, c, alphaMul = 1) {
     const cx = c.x;
     const cy = height * c.yRatio;
     const s = c.scale;
@@ -966,52 +1411,106 @@
     ctx.restore();
   }
 
-  function renderMenuScene(dtSec) {
-    // Warm cream-beige backdrop matching the earth tone ("四面体界面的背景一样是米色的")
-    const snapFace = FACES[snappedFaceId];
-    const [tr, tg, tb] = snapFace.palette.tetraRgb;
+  function lerpPt(a, b, t) {
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  }
+
+  // Smooth rounded-corner triangle path (gives carved jade corners)
+  function traceRoundedTri(ctx, pts, radiusFactor = 0.14) {
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const prev = pts[(i + 2) % 3];
+      const curr = pts[i];
+      const next = pts[(i + 1) % 3];
+      const p1 = lerpPt(curr, prev, radiusFactor);
+      const p2 = lerpPt(curr, next, radiusFactor);
+      if (i === 0) ctx.moveTo(p1.x, p1.y);
+      else ctx.lineTo(p1.x, p1.y);
+      ctx.quadraticCurveTo(curr.x, curr.y, p2.x, p2.y);
+    }
+    ctx.closePath();
+  }
+
+  const LIGHT_DIR = vecNormalize({ x: -0.36, y: -0.52, z: 0.77 });
+  const VIEW_DIR = { x: 0, y: 0, z: 1 };
+  const HALF_VEC = vecNormalize({
+    x: LIGHT_DIR.x + VIEW_DIR.x,
+    y: LIGHT_DIR.y + VIEW_DIR.y,
+    z: LIGHT_DIR.z + VIEW_DIR.z,
+  });
+
+  function renderTetraTemple(ctx, dtSec, nowSec, { centerYRatio = 0.365, interactiveDown = false, updateSnapped = true } = {}) {
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
     bgGrad.addColorStop(0, '#f8f1df');
     bgGrad.addColorStop(0.55, '#f2e6ca');
-    bgGrad.addColorStop(1, '#e8d6b2');
+    bgGrad.addColorStop(1, '#ead9b6');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle soft jade aura behind the tetrahedron
-    const centerY = height * 0.37;
-    const aura = ctx.createRadialGradient(width * 0.5, centerY, 12, width * 0.5, centerY, 210);
-    aura.addColorStop(0, `rgba(${tr}, ${tg}, ${tb}, 0.28)`);
-    aura.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    const floatOffset = Math.sin(nowSec * 1.35) * 5.5;
+    const centerY = height * centerYRatio + floatOffset;
+
+    // Warm pearlescent jade sanctuary aura
+    const auraPulse = 0.93 + Math.sin(nowSec * 1.65) * 0.07;
+    const aura = ctx.createRadialGradient(width * 0.5, centerY, 8, width * 0.5, centerY, 210 * auraPulse);
+    aura.addColorStop(0, 'rgba(255, 255, 252, 0.92)');
+    aura.addColorStop(0.38, 'rgba(252, 249, 240, 0.52)');
+    aura.addColorStop(0.72, 'rgba(244, 245, 238, 0.18)');
+    aura.addColorStop(1, 'rgba(248, 245, 232, 0)');
     ctx.fillStyle = aura;
     ctx.fillRect(0, 0, width, height);
 
-    // Update & draw background rolling clouds
+    // Soft hovering shadow below
+    const shadowY = centerY - floatOffset + height * 0.2;
+    const shadowScale = 1 - Math.sin(nowSec * 1.35) * 0.05;
+    ctx.save();
+    const shGrad = ctx.createRadialGradient(width * 0.5, shadowY, 2, width * 0.5, shadowY, 76 * shadowScale);
+    shGrad.addColorStop(0, 'rgba(78, 51, 38, 0.13)');
+    shGrad.addColorStop(0.65, 'rgba(78, 51, 38, 0.04)');
+    shGrad.addColorStop(1, 'rgba(78, 51, 38, 0)');
+    ctx.fillStyle = shGrad;
+    ctx.beginPath();
+    ctx.ellipse(width * 0.5, shadowY, 76 * shadowScale, 14 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     for (const c of clouds) {
       c.x += c.speed * dtSec;
       if (c.x > width + 140) c.x = -140;
-      if (c.layer === 'back') drawCloud(c, 1.35);
+      if (c.layer === 'back') drawCloud(ctx, c, 1.05);
     }
 
-    // Physics / Magnetic snap of the 3D tetrahedron
-    if (!pointer.down) {
+    // Continuous silent rotation by default; follows hand velocity on drag
+    if (!interactiveDown) {
       const speed = Math.hypot(tetraSpinVel.x, tetraSpinVel.y);
-      if (speed > 0.004) {
+      if (updateSnapped && manualTargetFace) {
+        tetraQuat = quatSlerp(tetraQuat, TARGET_QUATS[manualTargetFace], Math.min(1, dtSec * 6.5));
+        const dot = Math.abs(
+          tetraQuat.x * TARGET_QUATS[manualTargetFace].x +
+          tetraQuat.y * TARGET_QUATS[manualTargetFace].y +
+          tetraQuat.z * TARGET_QUATS[manualTargetFace].z +
+          tetraQuat.w * TARGET_QUATS[manualTargetFace].w
+        );
+        if (dot > 0.999) manualTargetFace = null;
+      } else if (speed > 0.0025) {
         const qy = quatFromAxisAngle(0, 1, 0, tetraSpinVel.y);
         const qx = quatFromAxisAngle(1, 0, 0, tetraSpinVel.x);
         tetraQuat = quatNormalize(quatMultiply(qy, quatMultiply(qx, tetraQuat)));
-        tetraSpinVel.x *= 0.9;
-        tetraSpinVel.y *= 0.9;
-        updateNearestSnappedFace();
+        tetraSpinVel.x *= 0.93;
+        tetraSpinVel.y *= 0.93;
+        if (updateSnapped) updateNearestSnappedFace();
       } else {
         tetraSpinVel.x = 0;
         tetraSpinVel.y = 0;
-        tetraQuat = quatSlerp(tetraQuat, TARGET_QUATS[snappedFaceId], Math.min(1, dtSec * 6.5));
+        const qDrift = quatFromAxisAngle(0, 1, 0, dtSec * 0.28);
+        const qTilt = quatFromAxisAngle(1, 0, 0, Math.sin(nowSec * 0.55) * dtSec * 0.05);
+        tetraQuat = quatNormalize(quatMultiply(qDrift, quatMultiply(qTilt, tetraQuat)));
+        if (updateSnapped) updateNearestSnappedFace();
       }
     }
 
-    // Render 3D Tetrahedron
     const mat = quatToMat3(tetraQuat);
-    const scale = width * 0.29;
+    const scale = width * 0.305;
     const camDist = 4.2;
 
     const transformed = TETRA_VERTS.map((v) => applyMat3(mat, v));
@@ -1030,53 +1529,141 @@
       const avgZ = (pts3[0].z + pts3[1].z + pts3[2].z) / 3;
       const opp = TETRA_VERTS[tf.opposite];
       const normal = applyMat3(mat, vecNormalize({ x: -opp.x, y: -opp.y, z: -opp.z }));
-      return { id: tf.id, pts: pts2, avgZ, frontZ: normal.z };
+      return { id: tf.id, pts: pts2, avgZ, frontZ: normal.z, normal };
     }).sort((a, b) => a.avgZ - b.avgZ);
 
-    tetraProjectedFaces = sorted;
+    if (updateSnapped) tetraProjectedFaces = sorted;
+
+    // Inner luminous jade-pearl heart behind front faces (subsurface scattering feel)
+    const heartGrad = ctx.createRadialGradient(width * 0.5 - 6, centerY - 4, 4, width * 0.5, centerY + 6, scale * 0.78);
+    heartGrad.addColorStop(0, 'rgba(255, 255, 251, 0.85)');
+    heartGrad.addColorStop(0.5, 'rgba(242, 246, 240, 0.36)');
+    heartGrad.addColorStop(1, 'rgba(236, 241, 231, 0)');
+    ctx.fillStyle = heartGrad;
+    ctx.beginPath();
+    ctx.arc(width * 0.5, centerY + 6, scale * 0.78, 0, Math.PI * 2);
+    ctx.fill();
 
     for (const f of sorted) {
       const face = FACES[f.id];
-      const isFront = f.frontZ > 0.05;
-      const isSnapped = f.id === snappedFaceId;
+      const isFront = f.frontZ > 0.02;
+      const diffuse = clamp(0.5 + vecDot(f.normal, LIGHT_DIR) * 0.5, 0.25, 1.0);
+      const spec = Math.pow(Math.max(0, vecDot(f.normal, HALF_VEC)), 4.5);
+      const fresnel = Math.pow(clamp(1 - Math.max(0, f.frontZ), 0, 1), 2.0);
+      const cx = (f.pts[0].x + f.pts[1].x + f.pts[2].x) / 3;
+      const cy = (f.pts[0].y + f.pts[1].y + f.pts[2].y) / 3;
+      const center = { x: cx, y: cy };
 
-      ctx.beginPath();
-      ctx.moveTo(f.pts[0].x, f.pts[0].y);
-      ctx.lineTo(f.pts[1].x, f.pts[1].y);
-      ctx.lineTo(f.pts[2].x, f.pts[2].y);
-      ctx.closePath();
+      ctx.save();
+      // Rounded carved mutton-fat jade silhouette
+      traceRoundedTri(ctx, f.pts, 0.15);
 
-      const fillAlpha = isFront ? (isSnapped ? 0.72 : 0.44) : 0.16;
-      ctx.fillStyle = `rgba(122, 182, 155, ${fillAlpha})`;
-      ctx.fill();
-
-      ctx.strokeStyle = isSnapped
-        ? 'rgba(255, 255, 255, 0.95)'
-        : `rgba(78, 51, 38, ${isFront ? 0.28 : 0.12})`;
-      ctx.lineWidth = isSnapped ? 2 : 1.1;
-      ctx.stroke();
-
-      // Write 真 / 美 / 善 / 酣 directly on the faces in PingFang SC
       if (isFront) {
-        const cx = (f.pts[0].x + f.pts[1].x + f.pts[2].x) / 3;
-        const cy = (f.pts[0].y + f.pts[1].y + f.pts[2].y) / 3;
+        // 1. Lustrous jade-pearl radial body (warm creamy milk-white core + translucent celadon-ivory edges)
+        const hlX = cx - f.normal.x * 28 - 14;
+        const hlY = cy - f.normal.y * 28 - 18;
+        const bodyRadius = scale * 0.92;
+        const jadeBody = ctx.createRadialGradient(hlX, hlY, 4, cx, cy, bodyRadius);
+        const coreA = (0.93 + 0.05 * diffuse).toFixed(2);
+        const midA = (0.86 + 0.07 * diffuse).toFixed(2);
+        const edgeA = (0.78 + 0.09 * diffuse).toFixed(2);
+        jadeBody.addColorStop(0, `rgba(255, 255, 253, ${coreA})`);
+        jadeBody.addColorStop(0.38, `rgba(253, 250, 243, ${midA})`);
+        jadeBody.addColorStop(0.76, `rgba(241, 244, 237, ${edgeA})`);
+        jadeBody.addColorStop(1, `rgba(229, 235, 227, ${edgeA})`);
+
+        ctx.shadowColor = 'rgba(255, 254, 248, 0.95)';
+        ctx.shadowBlur = 24;
+        ctx.fillStyle = jadeBody;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Clip inside rounded jade face for pearlescent nacre & specular gloss layers
         ctx.save();
-        ctx.globalAlpha = Math.min(1, Math.max(0.28, f.frontZ * 1.15));
+        traceRoundedTri(ctx, f.pts, 0.15);
+        ctx.clip();
+
+        // 2. Subtle nacreous pearl iridescence (delicate rose-champagne & pale jade-ice sheen shifting with angle)
+        const nacreShift = f.normal.x * 36;
+        const nacreGrad = ctx.createLinearGradient(cx - 80 + nacreShift, cy - 75, cx + 80 + nacreShift, cy + 75);
+        nacreGrad.addColorStop(0, `rgba(255, 244, 246, ${(0.22 * diffuse).toFixed(3)})`);
+        nacreGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)');
+        nacreGrad.addColorStop(0.75, `rgba(224, 244, 238, ${(0.24 * diffuse).toFixed(3)})`);
+        nacreGrad.addColorStop(1, `rgba(255, 248, 232, ${(0.22 * diffuse).toFixed(3)})`);
+        ctx.fillStyle = nacreGrad;
+        ctx.fillRect(cx - scale, cy - scale, scale * 2, scale * 2);
+
+        // 3. Silky moving pearl specular highlight (glides smoothly as the jade rotates)
+        const specX = cx + (LIGHT_DIR.x - f.normal.x * 0.45) * 44;
+        const specY = cy + (LIGHT_DIR.y - f.normal.y * 0.45) * 44;
+        const specAlpha = clamp(0.32 + spec * 0.58, 0.25, 0.88);
+        const specGrad = ctx.createRadialGradient(specX, specY, 2, specX, specY, scale * 0.56);
+        specGrad.addColorStop(0, `rgba(255, 255, 255, ${specAlpha.toFixed(3)})`);
+        specGrad.addColorStop(0.42, `rgba(255, 254, 250, ${(specAlpha * 0.45).toFixed(3)})`);
+        specGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = specGrad;
+        ctx.fillRect(cx - scale, cy - scale, scale * 2, scale * 2);
+
+        // 4. Soft inner translucent rim light (Fresnel jade glow)
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.55 + fresnel * 0.4).toFixed(3)})`;
+        ctx.lineWidth = 4.5;
+        traceRoundedTri(ctx, f.pts, 0.15);
+        ctx.stroke();
+
+        // 5. Delicate intaglio-carved sanctuary temple pediment inside the jade
+        const frame1 = f.pts.map((p) => lerpPt(p, center, 0.16));
+        const frame2 = f.pts.map((p) => lerpPt(p, center, 0.3));
+
+        ctx.strokeStyle = `rgba(186, 174, 152, ${(0.22 * f.frontZ).toFixed(3)})`;
+        ctx.lineWidth = 0.9;
+        traceRoundedTri(ctx, frame1, 0.17);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.62 * f.frontZ).toFixed(3)})`;
+        ctx.lineWidth = 0.85;
+        traceRoundedTri(ctx, frame2, 0.19);
+        ctx.stroke();
+
+        ctx.restore();
+
+        // 6. Polished outer pearlescent jade edge
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+        ctx.lineWidth = 1.9;
+        traceRoundedTri(ctx, f.pts, 0.15);
+        ctx.stroke();
+
+        // Sanctuary face character (真 / 美 / 善 / 酣)
+        ctx.globalAlpha = clamp(f.frontZ * 1.18, 0.2, 0.94);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = `600 ${isSnapped ? 38 : 26}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`;
-        ctx.fillStyle = '#ffffff';
-        ctx.shadowColor = 'rgba(42, 74, 60, 0.28)';
-        ctx.shadowBlur = 10;
+        const isHighlighted = updateSnapped && f.id === snappedFaceId;
+        ctx.font = `600 ${isHighlighted ? 34 : 28}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`;
+        ctx.fillStyle = '#4e3326';
+        ctx.shadowColor = 'rgba(255, 255, 255, 0.95)';
+        ctx.shadowBlur = 12;
         ctx.fillText(face.boundary, cx, cy);
-        ctx.restore();
+      } else {
+        // Translucent back face softly visible through mutton-fat jade
+        ctx.fillStyle = 'rgba(246, 245, 238, 0.3)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
       }
+      ctx.restore();
     }
 
-    // Foreground wispy clouds passing gently around the lower edge
     for (const c of clouds) {
-      if (c.layer === 'front') drawCloud(c, 1.15);
+      if (c.layer === 'front') drawCloud(ctx, c, 0.86);
     }
+  }
+
+  function renderMenuScene(dtSec, nowSec) {
+    renderTetraTemple(menuCtx, dtSec, nowSec, {
+      centerYRatio: 0.365,
+      interactiveDown: menuPtr.down,
+      updateSnapped: true,
+    });
   }
 
   // ================= MAIN LOOP =================
@@ -1085,24 +1672,48 @@
     const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - lastTickTime) / 1000));
     lastTickTime = nowMs;
 
-    // Accumulate active viewing time into currentFaceId when in Face View
     if (currentView === 'face') {
-      accumStore.minutes[currentFaceId] = (accumStore.minutes[currentFaceId] || 0) + dtSec / 60;
-      renderFaceScene(ts * 0.001);
+      if (!isPaused && !scrub.active) {
+        ensureCycleFresh();
+        if (currentFaceId === 'tetra' || accumStore.manualOverride[currentFaceId]) {
+          accumStore.minutes[currentFaceId] = (accumStore.minutes[currentFaceId] || 0) + dtSec / 60;
+        } else {
+          accumStore.minutes[currentFaceId] = Math.max(
+            getEffectiveMinutes(currentFaceId),
+            (accumStore.minutes[currentFaceId] || 0) + dtSec / 60
+          );
+        }
+      }
+      if (currentFaceId === 'tetra') {
+        renderTetraTemple(faceCtx, dtSec, ts * 0.001, {
+          centerYRatio: 0.43,
+          interactiveDown: facePtr.down && !facePtr.scrollMode,
+          updateSnapped: false,
+        });
+      } else {
+        renderFaceScene(ts * 0.001);
+      }
     } else {
-      renderMenuScene(dtSec);
+      renderMenuScene(dtSec, ts * 0.001);
     }
 
     requestAnimationFrame(tick);
   }
 
-  // Live seconds update every 1s; persist accumulated time every 5s
-  setInterval(updateBars, 1000);
+  setInterval(() => {
+    tickLotusCountdown();
+    if (!scrub.active) updateBars();
+  }, 1000);
+
   setInterval(() => {
     saveJSON(STORAGE_KEYS.ACCUM, accumStore);
   }, 5000);
 
   // ================= INIT =================
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
   const { faceId: initialFace } = detectDefaultFace();
   enterFace(initialFace, { resetCam: true, announce: false });
   requestAnimationFrame(tick);
