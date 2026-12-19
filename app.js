@@ -912,10 +912,52 @@
         <div class="published-body">${escapeHTML(item.text)}</div>
         <div class="published-foot">
           <button type="button" class="card-action-btn delete-btn">删除</button>
+          <button type="button" class="card-action-btn edit-btn">编辑</button>
           <button type="button" class="card-action-btn toggle-done">${item.done ? '已完成' : '标记完成'}</button>
         </div>
         ${buildTaskTimelineHTML(item, livePrevEndMin)}
       `;
+      li.querySelector('.edit-btn').addEventListener('click', () => {
+        const bodyEl = li.querySelector('.published-body');
+        const footEl = li.querySelector('.published-foot');
+        if (!bodyEl || li.querySelector('.inline-edit-box')) return;
+        let editLevel = String(item.level || '3');
+        const box = document.createElement('div');
+        box.className = 'inline-edit-box';
+        box.innerHTML = `
+          <div class="inline-edit-levels">
+            ${['3', '4', '5', '7', '8'].map((lv) => `<button type="button" class="inline-level-chip ${lv === editLevel ? 'active' : ''}" data-lv="${lv}">${lv}</button>`).join('')}
+          </div>
+          <textarea rows="3" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
+          <div class="inline-edit-actions">
+            <button type="button" class="card-action-btn cancel-edit-btn">取消</button>
+            <button type="button" class="card-action-btn save-edit-btn">保存修改</button>
+          </div>
+        `;
+        const ta = box.querySelector('textarea');
+        ta.value = item.text;
+        box.querySelectorAll('.inline-level-chip').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            editLevel = chip.dataset.lv;
+            box.querySelectorAll('.inline-level-chip').forEach((c) => c.classList.toggle('active', c === chip));
+          });
+        });
+        box.querySelector('.cancel-edit-btn').addEventListener('click', () => renderPublishedTasks());
+        box.querySelector('.save-edit-btn').addEventListener('click', () => {
+          const updated = ta.value.trim();
+          if (!updated) return;
+          item.text = updated;
+          item.level = editLevel;
+          saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+          renderPublishedTasks();
+          scheduleCloudSync();
+          showToast('已更新该条记录');
+        });
+        bodyEl.replaceWith(box);
+        if (footEl) footEl.classList.add('hidden');
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+      });
       li.querySelector('.toggle-done').addEventListener('click', () => {
         const snapshot = {
           faceId: currentFaceId,
@@ -1164,8 +1206,39 @@
         <div class="dawn-history-body">${escapeHTML(item.text)}</div>
         <div class="dawn-history-foot">
           <button type="button" class="card-action-btn delete-btn">删除</button>
+          <button type="button" class="card-action-btn edit-btn">编辑</button>
         </div>
       `;
+      li.querySelector('.edit-btn').addEventListener('click', () => {
+        const bodyEl = li.querySelector('.dawn-history-body');
+        const footEl = li.querySelector('.dawn-history-foot');
+        if (!bodyEl || li.querySelector('.inline-edit-box')) return;
+        const box = document.createElement('div');
+        box.className = 'inline-edit-box';
+        box.innerHTML = `
+          <textarea rows="4" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
+          <div class="inline-edit-actions">
+            <button type="button" class="card-action-btn cancel-edit-btn">取消</button>
+            <button type="button" class="card-action-btn save-edit-btn">保存修改</button>
+          </div>
+        `;
+        const ta = box.querySelector('textarea');
+        ta.value = item.text;
+        box.querySelector('.cancel-edit-btn').addEventListener('click', () => renderDawnInsights());
+        box.querySelector('.save-edit-btn').addEventListener('click', () => {
+          const updated = ta.value.trim();
+          if (!updated) return;
+          item.text = updated;
+          saveJSON(cfg.storageKey, cfg.storeObj);
+          renderDawnInsights();
+          scheduleCloudSync();
+          showToast('已更新该条记录');
+        });
+        bodyEl.replaceWith(box);
+        if (footEl) footEl.classList.add('hidden');
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+      });
       li.querySelector('.delete-btn').addEventListener('click', () => {
         cfg.storeObj[currentFaceId] = (cfg.storeObj[currentFaceId] || []).filter((it) => it.id !== item.id);
         saveJSON(cfg.storageKey, cfg.storeObj);

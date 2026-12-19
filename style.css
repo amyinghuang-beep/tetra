@@ -1119,6 +1119,71 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   color: rgba(78, 51, 38, 0.42);
 }
 
+.card-action-btn.edit-btn {
+  border-color: rgba(78, 51, 38, 0.24);
+  color: var(--ink-dark);
+}
+
+.inline-edit-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inline-edit-box textarea {
+  width: 100%;
+  min-height: 82px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(78, 51, 38, 0.42);
+  background: #fffdf8;
+  color: var(--ink-dark);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.inline-edit-levels {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-level-chip {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.4px solid rgba(78, 51, 38, 0.35);
+  background: #fcfaf4;
+  color: var(--ink-dark);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inline-level-chip.active {
+  background: var(--ink-dark);
+  color: #fcfaf4;
+  border-color: var(--ink-dark);
+}
+
+.inline-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.card-action-btn.save-edit-btn {
+  background: var(--ink-dark);
+  border-color: var(--ink-dark);
+  color: #fcfaf4;
+  padding: 5px 12px;
+}
+
 /* ================= MENU VIEW (羊脂白玉四面体神庙) ================= */
 .menu-top-bar {
   position: absolute;
