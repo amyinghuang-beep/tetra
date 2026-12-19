@@ -494,6 +494,7 @@
 
   faceScrollView.addEventListener('scroll', () => {
     const inBeigeZone = currentView === 'face' && currentFaceId !== 'tetra' && faceScrollView.scrollTop > height * 0.62;
+    document.documentElement.classList.toggle('is-scrolled-beige', inBeigeZone);
     document.body.classList.toggle('is-scrolled-beige', inBeigeZone);
   }, { passive: true });
 
@@ -1354,6 +1355,8 @@
   function enterFace(faceId, { resetCam = true, announce = false, fromSync = false } = {}) {
     currentFaceId = faceId;
     currentView = 'face';
+    document.documentElement.dataset.face = faceId;
+    document.documentElement.dataset.view = 'face';
     document.body.dataset.face = faceId;
     document.body.dataset.view = 'face';
 
@@ -1380,6 +1383,7 @@
     }
 
     faceScrollView.scrollTop = 0;
+    document.documentElement.classList.remove('is-scrolled-beige');
     document.body.classList.remove('is-scrolled-beige');
     faceScrollView.classList.add('active');
     menuView.classList.remove('active');
@@ -1403,6 +1407,7 @@
     tetraSpaceTransition.active = false;
     clearUnfoldOverlayStyles();
     currentView = 'menu';
+    document.documentElement.dataset.view = 'menu';
     document.body.dataset.view = 'menu';
     snappedFaceId = currentFaceId === 'tetra' ? 'zhen' : currentFaceId;
     tetraQuat = { ...TARGET_QUATS[snappedFaceId] };
@@ -1410,6 +1415,7 @@
     manualTargetFace = null;
 
     faceScrollView.classList.remove('active');
+    document.documentElement.classList.remove('is-scrolled-beige');
     document.body.classList.remove('is-scrolled-beige');
     menuView.classList.remove('is-diving');
     menuView.classList.add('active');
@@ -2123,7 +2129,9 @@
   const ro = new ResizeObserver(resizeCanvases);
   ro.observe(phoneShell);
   window.addEventListener('resize', resizeCanvases);
+  window.addEventListener('orientationchange', () => setTimeout(resizeCanvases, 120));
   resizeCanvases();
+  setTimeout(resizeCanvases, 160);
 
   // iOS Safari / Standalone PWA keyboard viewport sync: prevents IME candidate bar / layout freeze
   if (window.visualViewport) {
