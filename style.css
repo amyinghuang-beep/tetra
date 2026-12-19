@@ -1754,21 +1754,25 @@ input[type="number"] {
     display: none;
   }
   .tetra-logo-btn {
-    top: max(16px, env(safe-area-inset-top));
+    top: calc(env(safe-area-inset-top, 0px) + 18px);
   }
   .menu-top-bar {
-    top: max(16px, env(safe-area-inset-top));
+    top: calc(env(safe-area-inset-top, 0px) + 18px);
   }
   .dawn-back-btn {
-    top: max(16px, env(safe-area-inset-top));
+    top: calc(env(safe-area-inset-top, 0px) + 18px);
+  }
+  .dawn-result-scroll {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 74px);
   }
   .menu-bottom-info {
-    bottom: max(28px, calc(16px + env(safe-area-inset-bottom)));
+    bottom: max(28px, calc(16px + env(safe-area-inset-bottom, 0px)));
   }
   .face-footer {
-    bottom: max(4.5%, calc(14px + env(safe-area-inset-bottom)));
+    bottom: max(4.5%, calc(14px + env(safe-area-inset-bottom, 0px)));
   }
   .sheet-panel {
-    padding-bottom: max(28px, calc(18px + env(safe-area-inset-bottom)));
+    max-height: calc(100% - env(safe-area-inset-top, 0px) - 24px);
+    padding-bottom: max(28px, calc(18px + env(safe-area-inset-bottom, 0px)));
   }
 }
