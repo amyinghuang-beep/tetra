@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tetrahedron-space-v6';
+const CACHE_NAME = 'tetrahedron-space-v13';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -29,6 +29,8 @@ self.addEventListener('activate', (event) => {
 // Network-First so any update made on desktop/host propagates automatically to iPhone
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (url.pathname.startsWith('/api/')) return;
   event.respondWith(
     fetch(event.request, { cache: 'no-store' })
       .then((response) => {

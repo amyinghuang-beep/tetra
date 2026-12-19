@@ -5,6 +5,8 @@
     SETTINGS: 'tetra_space_settings_v3',
     TASKS: 'tetra_space_tasks_v3',
     ACCUM: 'tetra_space_accum_v4',
+    OVERVIEWS: 'tetra_space_overviews_v1',
+    SYNC_META: 'tetra_space_sync_meta_v1',
   };
 
   const UNIFIED_PALETTE = {
@@ -77,6 +79,7 @@
   // ================= SETTINGS & 24H CYCLE (Starts at 恒酣 start) =================
   const defaultSettings = () => ({
     targetHours: 4,
+    order: [...SCHEDULE_FACES],
     slots: {
       zhen: { start: FACES.zhen.defaultStart, end: FACES.zhen.defaultEnd },
       mei: { start: FACES.mei.defaultStart, end: FACES.mei.defaultEnd },
@@ -105,9 +108,31 @@
   let settings = loadJSON(STORAGE_KEYS.SETTINGS, defaultSettings());
   if (!settings.slots) settings = defaultSettings();
 
+  function getOrderedScheduleFaces() {
+    const saved = Array.isArray(settings.order) ? settings.order : [];
+    const valid = saved.filter((id) => SCHEDULE_FACES.includes(id));
+    for (const id of SCHEDULE_FACES) {
+      if (!valid.includes(id)) valid.push(id);
+    }
+    settings.order = valid;
+    return valid;
+  }
+  getOrderedScheduleFaces();
+
   function parseMinutes(hhmm) {
     const [h, m] = (hhmm || '00:00').split(':').map(Number);
     return (h * 60 + m) % 1440;
+  }
+
+  function formatMinutesToHHMM(totalMins) {
+    const m = ((Math.round(totalMins) % 1440) + 1440) % 1440;
+    const hh = Math.floor(m / 60);
+    const mm = m % 60;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
+
+  function addHoursToHHMM(hhmm, hours) {
+    return formatMinutesToHHMM(parseMinutes(hhmm) + Math.round(hours * 60));
   }
 
   // Daily 24h cycle begins at 恒酣 start time (default 20:00)
@@ -141,6 +166,14 @@
     shan: [],
     han: [],
     tetra: [],
+  });
+
+  let overviewsByFace = loadJSON(STORAGE_KEYS.OVERVIEWS, {
+    zhen: '',
+    mei: '',
+    shan: '',
+    han: '',
+    tetra: '',
   });
 
   let currentView = 'face'; // 'face' | 'menu'
@@ -352,6 +385,13 @@
 
   const farChar = document.getElementById('far-char');
   const standingChar = document.getElementById('standing-char');
+  const farCharWrap = document.querySelector('.far-char-wrap');
+  const standingWrap = document.querySelector('.standing-wrap');
+  const faceFooter = document.querySelector('.face-footer');
+
+  const overviewDisplay = document.getElementById('overview-display');
+  const overviewEditor = document.getElementById('overview-editor');
+  const btnEditOverview = document.getElementById('btn-edit-overview');
 
   const faceProgressShell = document.getElementById('face-progress-shell');
   const faceProgressFrame = document.getElementById('face-progress-frame');
@@ -393,6 +433,8 @@
   const settingsModal = document.getElementById('settings-modal');
   const settingsRows = document.getElementById('settings-rows');
   const targetHoursInput = document.getElementById('target-hours-input');
+  const syncRoomInput = document.getElementById('sync-room-input');
+  const syncStatusBadge = document.getElementById('sync-status-badge');
   const settingsForm = document.getElementById('settings-form');
 
   const releaseModal = document.getElementById('release-modal');
@@ -429,13 +471,14 @@
 
   function detectDefaultFace(now = new Date()) {
     const nowMin = now.getHours() * 60 + now.getMinutes();
-    for (const id of SCHEDULE_FACES) {
+    const ordered = getOrderedScheduleFaces();
+    for (const id of ordered) {
       const slot = settings.slots[id];
       if (isTimeInSlot(nowMin, parseMinutes(slot.start), parseMinutes(slot.end))) {
         return { faceId: id, inScheduledSlot: true };
       }
     }
-    return { faceId: 'zhen', inScheduledSlot: false };
+    return { faceId: ordered[0] || 'zhen', inScheduledSlot: false };
   }
 
   function formatDurationWithSeconds(totalMinutes) {
@@ -569,6 +612,7 @@
     }
     syncPauseUI();
     updateBars();
+    scheduleCloudSync(true);
   });
 
   const scrub = {
@@ -623,6 +667,7 @@
       });
       if (timeUndoStack.length > 20) timeUndoStack.shift();
       saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+      scheduleCloudSync(true);
       showToast('已重编累积时间（可点右侧撤回）');
     }
     updateBars();
@@ -643,13 +688,74 @@
         saveJSON(STORAGE_KEYS.ACCUM, accumStore);
         if (navigator.vibrate) navigator.vibrate(8);
         updateBars();
+        scheduleCloudSync(true);
         showToast('已撤回上一次时间调整');
         return;
       }
     }
   });
 
-  // ================= LONG-PAGE LEVEL TASKS (3 4 5 7 8) =================
+  // ================= SPACE OVERVIEW (综述区: inline borderless editing) =================
+  let isEditingOverview = false;
+
+  function renderOverview() {
+    const text = (overviewsByFace[currentFaceId] || '').trim();
+    if (text) {
+      overviewDisplay.textContent = overviewsByFace[currentFaceId];
+      overviewDisplay.classList.remove('is-empty');
+    } else {
+      overviewDisplay.textContent = '在此留白，写下这一空间的综述……';
+      overviewDisplay.classList.add('is-empty');
+    }
+    overviewEditor.value = overviewsByFace[currentFaceId] || '';
+    if (isEditingOverview) setOverviewEditing(false, false);
+  }
+
+  function setOverviewEditing(editing, save = true) {
+    isEditingOverview = editing;
+    if (editing) {
+      overviewEditor.value = overviewsByFace[currentFaceId] || '';
+      overviewDisplay.classList.add('hidden');
+      overviewEditor.classList.remove('hidden');
+      btnEditOverview.textContent = '完成';
+      overviewEditor.focus();
+      overviewEditor.setSelectionRange(overviewEditor.value.length, overviewEditor.value.length);
+    } else {
+      if (save) {
+        overviewsByFace[currentFaceId] = overviewEditor.value;
+        saveJSON(STORAGE_KEYS.OVERVIEWS, overviewsByFace);
+        scheduleCloudSync();
+      }
+      overviewEditor.classList.add('hidden');
+      overviewDisplay.classList.remove('hidden');
+      btnEditOverview.textContent = '编辑';
+      const text = (overviewsByFace[currentFaceId] || '').trim();
+      if (text) {
+        overviewDisplay.textContent = overviewsByFace[currentFaceId];
+        overviewDisplay.classList.remove('is-empty');
+      } else {
+        overviewDisplay.textContent = '在此留白，写下这一空间的综述……';
+        overviewDisplay.classList.add('is-empty');
+      }
+    }
+  }
+
+  btnEditOverview.addEventListener('click', () => {
+    if (isEditingOverview) {
+      setOverviewEditing(false, true);
+      showToast('综述已保存');
+    } else {
+      setOverviewEditing(true, false);
+    }
+  });
+
+  overviewEditor.addEventListener('input', () => {
+    overviewsByFace[currentFaceId] = overviewEditor.value;
+    saveJSON(STORAGE_KEYS.OVERVIEWS, overviewsByFace);
+    scheduleCloudSync();
+  });
+
+  // ================= LONG-PAGE NEXT-SPACE COMPOSER (3 4 5 7 8) =================
   levelSelector.addEventListener('click', (e) => {
     const btn = e.target.closest('.level-btn');
     if (!btn) return;
@@ -657,20 +763,68 @@
     levelSelector.querySelectorAll('.level-btn').forEach((b) => {
       b.classList.toggle('active', b === btn);
     });
-    selectedLevelHint.textContent = `当前层次：Level ${selectedLevel}`;
+    selectedLevelHint.textContent = `目标空间层次：${selectedLevel}`;
   });
+
+  function formatCompactDuration(mins) {
+    const totalSec = Math.max(0, Math.round(mins * 60));
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+    if (m > 0) return `${m}m`;
+    return `${s}s`;
+  }
+
+  function buildTaskTimelineHTML(item) {
+    if (!item.done || !item.segment) return '';
+    const targetHours = Number(settings.targetHours) || 4;
+    const goalMin = Math.max(30, targetHours * 60);
+    const startMin = Math.max(0, Number(item.segment.startMin) || 0);
+    const endMin = Math.max(startMin, Number(item.segment.endMin) || startMin);
+    const durMin = Math.max(0, endMin - startMin);
+    const scaleMin = Math.max(goalMin, endMin);
+
+    const prevPct = clamp((startMin / scaleMin) * 100, 0, 100);
+    const currPct = clamp((durMin / scaleMin) * 100, 0, 100 - prevPct);
+    const sharePct = ((durMin / goalMin) * 100).toFixed(1);
+    const hasPrev = startMin > 0.01;
+    const isOverflow = endMin > goalMin;
+    const tick4hPct = isOverflow ? clamp((goalMin / scaleMin) * 100, 10, 92) : 0;
+
+    const leftText = hasPrev
+      ? `前序 ${formatCompactDuration(startMin)} · 本段 ${formatCompactDuration(durMin)}`
+      : `本段 ${formatCompactDuration(durMin)}`;
+    const rightText = `占 ${targetHours}h 的 ${sharePct}%`;
+
+    return `
+      <div class="task-timeline-wrap">
+        <div class="task-timeline-meta">
+          <span>${leftText}</span>
+          <span>${rightText}</span>
+        </div>
+        <div class="task-timeline-frame">
+          <div class="task-timeline-track">
+            ${hasPrev ? `<div class="task-seg-prev" style="width:${prevPct.toFixed(2)}%"></div>` : ''}
+            <div class="task-seg-curr ${hasPrev ? 'has-prev' : ''}" style="left:${prevPct.toFixed(2)}%;width:${currPct.toFixed(2)}%"></div>
+            ${isOverflow ? `<div class="task-timeline-4h-tick" style="left:${tick4hPct.toFixed(2)}%"></div>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
   function renderPublishedTasks() {
     const face = FACES[currentFaceId];
     const list = tasksByFace[currentFaceId] || [];
-    tasksSectionTitle.textContent = `${face.name} · 层次任务`;
+    tasksSectionTitle.textContent = `${face.name} · 下一个要进入的空间`;
     publishedCount.textContent = `${list.length} 条`;
 
     publishedList.innerHTML = '';
     if (list.length === 0) {
       const empty = document.createElement('li');
       empty.className = 'published-card';
-      empty.innerHTML = `<div class="published-body" style="opacity:0.58">还没有已发布的细分任务。选择上方 3 / 4 / 5 / 7 / 8 层次并发布第一条吧。</div>`;
+      empty.innerHTML = `<div class="published-body" style="opacity:0.58">尚未写下下一个要进入的空间。选择上方 3 / 4 / 5 / 7 / 8 层次并发布。</div>`;
       publishedList.appendChild(empty);
       return;
     }
@@ -684,20 +838,40 @@
           <span class="published-time">${escapeHTML(item.time)}</span>
         </div>
         <div class="published-body">${escapeHTML(item.text)}</div>
+        ${buildTaskTimelineHTML(item)}
         <div class="published-foot">
           <button type="button" class="card-action-btn delete-btn">删除</button>
           <button type="button" class="card-action-btn toggle-done">${item.done ? '已完成' : '标记完成'}</button>
         </div>
       `;
       li.querySelector('.toggle-done').addEventListener('click', () => {
-        item.done = !item.done;
+        if (!item.done) {
+          ensureCycleFresh();
+          const cycleKey = getCycleDayKey();
+          const prevCompleted = list.filter((t) => t !== item && t.done && t.cycleKey === cycleKey && t.segment);
+          const prevEndMin = prevCompleted.reduce((max, t) => Math.max(max, Number(t.segment.endMin) || 0), 0);
+          const nowAccumMin = getEffectiveMinutes(currentFaceId);
+          item.done = true;
+          item.cycleKey = cycleKey;
+          item.completedAt = Date.now();
+          item.segment = {
+            startMin: prevEndMin,
+            endMin: Math.max(nowAccumMin, prevEndMin + 0.05),
+          };
+        } else {
+          item.done = false;
+          item.segment = null;
+          item.completedAt = null;
+        }
         saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
         renderPublishedTasks();
+        scheduleCloudSync();
       });
       li.querySelector('.delete-btn').addEventListener('click', () => {
         tasksByFace[currentFaceId] = (tasksByFace[currentFaceId] || []).filter((t) => t.id !== item.id);
         saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
         renderPublishedTasks();
+        scheduleCloudSync();
       });
       publishedList.appendChild(li);
     }
@@ -720,15 +894,82 @@
     saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
     taskInput.value = '';
     renderPublishedTasks();
-    showToast(`已发布 Level ${selectedLevel} 任务`);
+    scheduleCloudSync();
+    showToast(`已发布层次 ${selectedLevel} · 下一个要进入的空间`);
   });
 
   document.getElementById('btn-scroll-down').addEventListener('click', () => {
     faceTasksSection.scrollIntoView({ behavior: 'smooth' });
   });
 
-  // ================= VIEW SWITCHING =================
-  function enterFace(faceId, { resetCam = true, announce = false } = {}) {
+  // ================= VIEW SWITCHING & UNFOLD TRANSITION =================
+  const enterTransition = {
+    active: false,
+    faceId: null,
+    startMs: 0,
+    durationMs: 1120,
+    startQuat: null,
+    switchedToFace: false,
+  };
+
+  // Click empty space around floating tetrahedron -> whitish light point + blur-to-clear into 「四面体」 sub-view
+  const tetraSpaceTransition = {
+    active: false,
+    x: 0,
+    y: 0,
+    startMs: 0,
+    durationMs: 920,
+    switched: false,
+  };
+
+  let tetraZoom = 1.0;
+  let tetraZoomTarget = 1.0;
+
+  function easeInCubic(t) {
+    return t * t * t;
+  }
+
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function clearUnfoldOverlayStyles() {
+    farCharWrap.style.opacity = '';
+    farCharWrap.style.transform = '';
+    standingWrap.style.opacity = '';
+    standingWrap.style.transform = '';
+    faceFooter.style.opacity = '';
+    menuView.style.filter = '';
+    faceScrollView.style.filter = '';
+  }
+
+  function beginTetraSpaceTransition(x, y) {
+    if (enterTransition.active || tetraSpaceTransition.active) return;
+    tetraSpaceTransition.active = true;
+    tetraSpaceTransition.x = x;
+    tetraSpaceTransition.y = y;
+    tetraSpaceTransition.startMs = performance.now();
+    tetraSpaceTransition.switched = false;
+    menuView.classList.add('is-diving');
+  }
+
+  function beginUnfoldToFace(faceId) {
+    if (faceId === 'tetra') {
+      enterFace('tetra', { resetCam: true, announce: true });
+      return;
+    }
+    if (enterTransition.active) return;
+    enterTransition.active = true;
+    enterTransition.faceId = faceId;
+    enterTransition.startMs = performance.now();
+    enterTransition.startQuat = { ...tetraQuat };
+    enterTransition.switchedToFace = false;
+    manualTargetFace = null;
+    tetraSpinVel = { x: 0, y: 0 };
+    menuView.classList.add('is-diving');
+  }
+
+  function enterFace(faceId, { resetCam = true, announce = false, fromSync = false } = {}) {
     currentFaceId = faceId;
     currentView = 'face';
     document.body.dataset.face = faceId;
@@ -749,21 +990,32 @@
       farFloat.vy = 0;
       farFloat.lagX = 0;
       farFloat.lagY = 0;
+      tetraZoom = 1.0;
+      tetraZoomTarget = 1.0;
     }
 
     faceScrollView.scrollTop = 0;
     faceScrollView.classList.add('active');
     menuView.classList.remove('active');
+    menuView.classList.remove('is-diving');
+    renderOverview();
     renderPublishedTasks();
     syncPauseUI();
     updateBars();
 
+    if (!fromSync) {
+      scheduleCloudSync(true);
+    }
+
     if (announce) {
-      showToast(faceId === 'tetra' ? '已进入「四面体」规划空间' : `已站在「${face.boundary}」之面 · ${face.name}`);
+      showToast(faceId === 'tetra' ? '已进入「四面体」规划空间' : `已展开「${face.boundary}」之面 · ${face.name}`);
     }
   }
 
   function enterMenu() {
+    enterTransition.active = false;
+    tetraSpaceTransition.active = false;
+    clearUnfoldOverlayStyles();
     currentView = 'menu';
     document.body.dataset.view = 'menu';
     snappedFaceId = currentFaceId === 'tetra' ? 'zhen' : currentFaceId;
@@ -772,6 +1024,7 @@
     manualTargetFace = null;
 
     faceScrollView.classList.remove('active');
+    menuView.classList.remove('is-diving');
     menuView.classList.add('active');
     renderMenuDots();
     updateBars();
@@ -779,7 +1032,7 @@
 
   function renderMenuDots() {
     menuFaceDots.innerHTML = '';
-    for (const id of SCHEDULE_FACES) {
+    for (const id of getOrderedScheduleFaces()) {
       const face = FACES[id];
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -795,17 +1048,6 @@
       });
       menuFaceDots.appendChild(btn);
     }
-
-    // Dedicated 「四面体」 planning button
-    const tetraBtn = document.createElement('button');
-    tetraBtn.type = 'button';
-    tetraBtn.className = 'menu-dot-btn tetra-special-btn';
-    tetraBtn.textContent = '四面体';
-    tetraBtn.title = '进入四面体规划与计时空间';
-    tetraBtn.addEventListener('click', () => {
-      enterFace('tetra', { resetCam: true, announce: true });
-    });
-    menuFaceDots.appendChild(tetraBtn);
   }
 
   // ================= LOTUS COUNTDOWN & ALARM (破 · 莲花倒计时) =================
@@ -915,7 +1157,15 @@
     document.querySelectorAll('#lotus-app-chips .chip-btn').forEach((b) => b.classList.remove('selected'));
     btn.classList.add('selected');
     const appName = btn.dataset.app;
-    if (!lotusGoalInput.value.trim()) {
+    if (appName === '其他') {
+      lotusGoalInput.placeholder = '例如：去看病、吃饭、使用其他 App 等……';
+      if (/^用.+办完即退并卸载$/.test(lotusGoalInput.value.trim())) {
+        lotusGoalInput.value = '';
+      }
+      lotusGoalInput.focus();
+      return;
+    }
+    if (!lotusGoalInput.value.trim() || /^用.+办完即退并卸载$/.test(lotusGoalInput.value.trim())) {
       lotusGoalInput.value = `用${appName}办完即退并卸载`;
     } else if (!lotusGoalInput.value.includes(appName)) {
       lotusGoalInput.value = `${appName}：${lotusGoalInput.value}`;
@@ -930,12 +1180,12 @@
       if (lotus.audioCtx && lotus.audioCtx.state === 'suspended') lotus.audioCtx.resume();
     } catch {}
 
-    const mins = clamp(Number(lotusMinsInput.value) || 5, 1, 120);
+    const mins = clamp(Number(lotusMinsInput.value) || 5, 1, 240);
     lotus.remainingSec = mins * 60;
     lotus.endTimeMs = Date.now() + lotus.remainingSec * 1000;
-    lotus.goal = lotusGoalInput.value.trim() || '快速办完琐事，不沉迷信息流';
+    lotus.goal = lotusGoalInput.value.trim() || '快速办完琐事，不沉迷';
     const rawSteps = lotusStepsInput.value.split('\n').map((s) => s.trim()).filter(Boolean);
-    lotus.steps = (rawSteps.length ? rawSteps : ['1. 直接直奔目标完成操作', '2. 立刻关闭并卸载该垃圾 App']).map((text) => ({ text, done: false }));
+    lotus.steps = (rawSteps.length ? rawSteps : ['1. 直奔目标完成操作', '2. 完成后立刻抽离，回到神庙']).map((text) => ({ text, done: false }));
     lotus.state = 'running';
 
     renderLotusChecklist();
@@ -953,7 +1203,7 @@
   }
 
   document.getElementById('btn-finish-lotus').addEventListener('click', () => {
-    resetLotusToSetup('任务完成！记得立刻卸载垃圾 App，回归神庙');
+    resetLotusToSetup('任务完成！回归四面体神庙');
   });
 
   document.getElementById('btn-stop-alarm').addEventListener('click', () => {
@@ -972,43 +1222,339 @@
     syncLotusUI();
   }
 
-  // ================= SETTINGS MODAL =================
+  // ================= SETTINGS MODAL (Draggable Order + Auto-Persist) =================
+  function persistSettingsFromModal() {
+    const rows = Array.from(settingsRows.querySelectorAll('.settings-row'));
+    if (rows.length === SCHEDULE_FACES.length) {
+      settings.order = rows.map((r) => r.dataset.face);
+    }
+    settingsRows.querySelectorAll('input[type="time"]').forEach((inp) => {
+      if (inp.value) settings.slots[inp.dataset.face][inp.dataset.bound] = inp.value;
+    });
+    const parsedHours = Number(targetHoursInput.value);
+    if (Number.isFinite(parsedHours) && parsedHours >= 0.5 && parsedHours <= 24) {
+      settings.targetHours = parsedHours;
+    }
+    saveJSON(STORAGE_KEYS.SETTINGS, settings);
+    renderMenuDots();
+    updateBars();
+    scheduleCloudSync();
+  }
+
+  function attachRowDrag(row) {
+    const startDrag = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const pointerId = e.pointerId;
+      let anchorY = e.clientY;
+      row.classList.add('is-dragging');
+      if (e.currentTarget.setPointerCapture) {
+        try { e.currentTarget.setPointerCapture(pointerId); } catch {}
+      }
+
+      const onMove = (ev) => {
+        if (ev.pointerId !== pointerId) return;
+        const dy = ev.clientY - anchorY;
+        row.style.transform = `translateY(${dy}px) scale(1.02)`;
+
+        const rowRect = row.getBoundingClientRect();
+        const rowMidY = rowRect.top + rowRect.height * 0.5;
+
+        const prev = row.previousElementSibling;
+        if (prev && prev.classList.contains('settings-row')) {
+          const prevRect = prev.getBoundingClientRect();
+          if (rowMidY < prevRect.top + prevRect.height * 0.5) {
+            const beforeTop = row.offsetTop;
+            settingsRows.insertBefore(row, prev);
+            const afterTop = row.offsetTop;
+            anchorY += afterTop - beforeTop;
+            row.style.transform = `translateY(${ev.clientY - anchorY}px) scale(1.02)`;
+            if (navigator.vibrate) navigator.vibrate(8);
+            return;
+          }
+        }
+
+        const next = row.nextElementSibling;
+        if (next && next.classList.contains('settings-row')) {
+          const nextRect = next.getBoundingClientRect();
+          if (rowMidY > nextRect.top + nextRect.height * 0.5) {
+            const beforeTop = row.offsetTop;
+            settingsRows.insertBefore(next, row);
+            const afterTop = row.offsetTop;
+            anchorY += afterTop - beforeTop;
+            row.style.transform = `translateY(${ev.clientY - anchorY}px) scale(1.02)`;
+            if (navigator.vibrate) navigator.vibrate(8);
+          }
+        }
+      };
+
+      const onEnd = (ev) => {
+        if (ev.pointerId !== pointerId) return;
+        row.classList.remove('is-dragging');
+        row.style.transform = '';
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onEnd);
+        window.removeEventListener('pointercancel', onEnd);
+        persistSettingsFromModal();
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onEnd);
+      window.addEventListener('pointercancel', onEnd);
+    };
+
+    const handle = row.querySelector('.settings-drag-handle');
+    const nameEl = row.querySelector('.settings-row-name');
+    handle.addEventListener('pointerdown', startDrag);
+    nameEl.addEventListener('pointerdown', startDrag);
+  }
+
   function openSettings() {
     settingsRows.innerHTML = '';
-    for (const id of SCHEDULE_FACES) {
+    for (const id of getOrderedScheduleFaces()) {
       const face = FACES[id];
       const slot = settings.slots[id];
       const row = document.createElement('div');
       row.className = 'settings-row';
+      row.dataset.face = id;
       row.innerHTML = `
-        <span class="settings-row-name">${face.name}</span>
+        <span class="settings-drag-handle" title="上下拖动调整顺序" aria-label="拖动排序">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <line x1="3" y1="4.5" x2="13" y2="4.5" />
+            <line x1="3" y1="8" x2="13" y2="8" />
+            <line x1="3" y1="11.5" x2="13" y2="11.5" />
+          </svg>
+        </span>
+        <span class="settings-row-name" title="上下拖动调整顺序">${face.name}</span>
         <input type="time" data-face="${id}" data-bound="start" value="${slot.start}" required />
         <span style="color: rgba(78, 51, 38, 0.45); text-align:center;">–</span>
         <input type="time" data-face="${id}" data-bound="end" value="${slot.end}" required />
       `;
+      const startInp = row.querySelector('input[data-bound="start"]');
+      const endInp = row.querySelector('input[data-bound="end"]');
+
+      startInp.addEventListener('change', () => {
+        if (startInp.value) {
+          // Automatically calculate end time based on 单次基准目标（小时）
+          const hours = Math.max(0.5, Math.min(24, Number(targetHoursInput.value) || settings.targetHours || 4));
+          endInp.value = addHoursToHHMM(startInp.value, hours);
+        }
+        persistSettingsFromModal();
+      });
+
+      endInp.addEventListener('change', persistSettingsFromModal);
+      attachRowDrag(row);
       settingsRows.appendChild(row);
     }
     targetHoursInput.value = String(settings.targetHours || 4);
+    syncRoomInput.value = syncMeta.room === 'default' ? '' : syncMeta.room;
+    updateSyncBadge();
     openSheet(settingsModal);
   }
 
+  targetHoursInput.addEventListener('change', persistSettingsFromModal);
+
+  syncRoomInput.addEventListener('change', () => {
+    const cleaned = syncRoomInput.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40) || 'default';
+    syncMeta.room = cleaned;
+    syncMeta.updatedAt = 0;
+    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+    pullCloudState(true);
+  });
+
   settingsForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    settingsRows.querySelectorAll('input[type="time"]').forEach((inp) => {
-      settings.slots[inp.dataset.face][inp.dataset.bound] = inp.value;
-    });
-    settings.targetHours = Math.max(0.5, Math.min(24, Number(targetHoursInput.value) || 4));
-    saveJSON(STORAGE_KEYS.SETTINGS, settings);
+    persistSettingsFromModal();
     closeSheet(settingsModal);
-    updateBars();
-    showToast('默认时段与 24h 起点已更新');
+    showToast('顺序与默认时段已保存');
   });
 
   document.getElementById('btn-reset-settings').addEventListener('click', () => {
     settings = defaultSettings();
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
+    renderMenuDots();
+    updateBars();
+    scheduleCloudSync();
     openSettings();
-    showToast('已恢复默认设置（恒酣 20:00 起 24h）');
+    showToast('已恢复默认顺序与时段（恒酣 20:00 起 24h）');
+  });
+
+  // ================= CROSS-DEVICE REAL-TIME CLOUD SYNC (iPhone <-> Mac) =================
+  const syncMeta = loadJSON(STORAGE_KEYS.SYNC_META, { room: 'default', updatedAt: 0 });
+  const syncState = {
+    available: null, // null | true | false
+    pushTimer: null,
+    isPulling: false,
+    lastPushMs: 0,
+  };
+
+  function updateSyncBadge() {
+    if (!syncStatusBadge) return;
+    if (syncState.available === true) {
+      syncStatusBadge.textContent = '云端已同步';
+      syncStatusBadge.classList.add('is-online');
+    } else {
+      syncStatusBadge.textContent = '本地模式';
+      syncStatusBadge.classList.remove('is-online');
+    }
+  }
+
+  function buildSyncPayload() {
+    ensureCycleFresh();
+    const now = Date.now();
+    const activeMins = getEffectiveMinutes(currentFaceId);
+    accumStore.minutes[currentFaceId] = activeMins;
+    return {
+      updatedAt: now,
+      settings,
+      tasksByFace,
+      overviewsByFace,
+      accumStore,
+      session: {
+        activeFaceId: currentFaceId,
+        isPaused,
+        startedAtMs: now,
+        baseMinutes: activeMins,
+      },
+    };
+  }
+
+  function applyRemoteState(remote) {
+    if (!remote || typeof remote !== 'object') return;
+    const remoteTs = Number(remote.updatedAt) || 0;
+    if (remoteTs <= (syncMeta.updatedAt || 0)) return;
+
+    syncMeta.updatedAt = remoteTs;
+    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+
+    if (remote.settings && remote.settings.slots) {
+      settings = remote.settings;
+      getOrderedScheduleFaces();
+      saveJSON(STORAGE_KEYS.SETTINGS, settings);
+    }
+
+    if (remote.tasksByFace && typeof remote.tasksByFace === 'object') {
+      tasksByFace = remote.tasksByFace;
+      saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+    }
+
+    if (remote.overviewsByFace && typeof remote.overviewsByFace === 'object') {
+      overviewsByFace = remote.overviewsByFace;
+      saveJSON(STORAGE_KEYS.OVERVIEWS, overviewsByFace);
+    }
+
+    if (remote.accumStore && remote.accumStore.minutes) {
+      accumStore = remote.accumStore;
+      if (!accumStore.manualOverride) {
+        accumStore.manualOverride = { zhen: false, mei: false, shan: false, han: false, tetra: false };
+      }
+      if (accumStore.minutes.tetra === undefined) accumStore.minutes.tetra = 0;
+    }
+
+    const sess = remote.session;
+    if (sess && FACES[sess.activeFaceId]) {
+      isPaused = !!sess.isPaused;
+      const baseMins = Number(sess.baseMinutes) || 0;
+      const elapsedMins = isPaused ? 0 : Math.max(0, (Date.now() - (Number(sess.startedAtMs) || Date.now())) / 60000);
+      accumStore.minutes[sess.activeFaceId] = Math.max(accumStore.minutes[sess.activeFaceId] || 0, baseMins + elapsedMins);
+      if (sess.activeFaceId === 'tetra' || accumStore.manualOverride[sess.activeFaceId] || !isPaused) {
+        accumStore.manualOverride[sess.activeFaceId] = true;
+      }
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+
+      if (currentView === 'face' && sess.activeFaceId !== currentFaceId && !scrub.active && !isEditingOverview) {
+        enterFace(sess.activeFaceId, { resetCam: false, announce: false, fromSync: true });
+      }
+    } else {
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+    }
+
+    if (!isEditingOverview) renderOverview();
+    renderPublishedTasks();
+    renderMenuDots();
+    syncPauseUI();
+    updateBars();
+  }
+
+  async function pushCloudState() {
+    if (syncState.available === false) return;
+    const payload = buildSyncPayload();
+    syncMeta.updatedAt = payload.updatedAt;
+    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+
+    try {
+      const res = await fetch(`/api/sync?room=${encodeURIComponent(syncMeta.room || 'default')}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 404 || res.status === 503) {
+        syncState.available = false;
+        updateSyncBadge();
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        syncState.available = true;
+        syncState.lastPushMs = Date.now();
+        updateSyncBadge();
+        if (data && data.merged && data.state) {
+          applyRemoteState(data.state);
+        }
+      }
+    } catch {
+      // Offline or local dev server — keep working smoothly locally
+    }
+  }
+
+  function scheduleCloudSync(immediate = false) {
+    if (syncState.available === false) return;
+    clearTimeout(syncState.pushTimer);
+    if (immediate) {
+      pushCloudState();
+    } else {
+      syncState.pushTimer = setTimeout(pushCloudState, 650);
+    }
+  }
+
+  async function pullCloudState(forceCheck = false) {
+    if (syncState.isPulling) return;
+    if (!forceCheck && syncState.available === false) return;
+    syncState.isPulling = true;
+    try {
+      const res = await fetch(`/api/sync?room=${encodeURIComponent(syncMeta.room || 'default')}`, {
+        cache: 'no-store',
+      });
+      if (res.status === 404 || res.status === 503) {
+        syncState.available = false;
+        updateSyncBadge();
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        syncState.available = true;
+        updateSyncBadge();
+        if (data && data.state) {
+          applyRemoteState(data.state);
+        } else {
+          // Cloud room is empty — seed it with this device's current state
+          pushCloudState();
+        }
+      }
+    } catch {
+      // Silent offline fallback
+    } finally {
+      syncState.isPulling = false;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      pullCloudState(false);
+    } else if (syncState.available === true) {
+      pushCloudState();
+    }
   });
 
   // ================= SHEET & BUTTON WIRING =================
@@ -1029,7 +1575,7 @@
   });
   document.getElementById('btn-open-settings').addEventListener('click', openSettings);
   document.getElementById('btn-enter-snapped').addEventListener('click', () => {
-    enterFace(snappedFaceId, { resetCam: true, announce: true });
+    beginUnfoldToFace(snappedFaceId);
   });
 
   document.querySelectorAll('[data-close]').forEach((el) => {
@@ -1084,26 +1630,53 @@
 
   // ================= POINTER INTERACTIONS =================
   // 1. Face Canvas: drag green sky-ground plane in 3D (yaw + vertical pitch);
+  //    in 「四面体」 sub-view, 1-finger drag rotates & 2-finger pinch / trackpad pinch / wheel zooms the space;
   //    vertical drag starting on the lower beige earth scrolls the long page smoothly!
   const facePtr = { down: false, lastX: 0, lastY: 0, scrollMode: false };
+  const activeFacePointers = new Map();
+  let lastPinchDist = 0;
   const farFloat = { x: 0, y: 0, vx: 0, vy: 0, lagX: 0, lagY: 0 };
 
   faceCanvas.addEventListener('pointerdown', (e) => {
     const rect = faceCanvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    facePtr.down = true;
-    facePtr.lastX = x;
-    facePtr.lastY = y;
-    facePtr.scrollMode = y > height * 0.71;
+    activeFacePointers.set(e.pointerId, { x, y });
+
+    if (currentFaceId === 'tetra' && activeFacePointers.size === 2) {
+      const pts = Array.from(activeFacePointers.values());
+      lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      facePtr.down = false;
+    } else {
+      facePtr.down = true;
+      facePtr.lastX = x;
+      facePtr.lastY = y;
+      facePtr.scrollMode = y > height * 0.71;
+    }
     faceCanvas.setPointerCapture(e.pointerId);
   });
 
   faceCanvas.addEventListener('pointermove', (e) => {
-    if (!facePtr.down) return;
     const rect = faceCanvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    if (activeFacePointers.has(e.pointerId)) {
+      activeFacePointers.set(e.pointerId, { x, y });
+    }
+
+    // Two-finger pinch-to-zoom in 「四面体」 sub-view
+    if (currentFaceId === 'tetra' && activeFacePointers.size === 2) {
+      const pts = Array.from(activeFacePointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (lastPinchDist > 8) {
+        const ratio = dist / lastPinchDist;
+        tetraZoomTarget = clamp(tetraZoomTarget * ratio, 0.52, 2.2);
+      }
+      lastPinchDist = dist;
+      return;
+    }
+
+    if (!facePtr.down) return;
     const dx = x - facePtr.lastX;
     const dy = y - facePtr.lastY;
     facePtr.lastX = x;
@@ -1136,8 +1709,36 @@
     farFloat.lagY = clamp(farFloat.lagY + dy * 0.36, -38, 38);
   });
 
-  faceCanvas.addEventListener('pointerup', () => { facePtr.down = false; });
-  faceCanvas.addEventListener('pointercancel', () => { facePtr.down = false; });
+  function releaseFacePointer(e) {
+    activeFacePointers.delete(e.pointerId);
+    if (activeFacePointers.size < 2) lastPinchDist = 0;
+    if (activeFacePointers.size === 0) facePtr.down = false;
+  }
+
+  faceCanvas.addEventListener('pointerup', releaseFacePointer);
+  faceCanvas.addEventListener('pointercancel', releaseFacePointer);
+
+  // Desktop trackpad pinch (ctrlKey) or wheel over the floating tetrahedron zooms 「四面体」 space
+  faceCanvas.addEventListener('wheel', (e) => {
+    if (currentFaceId !== 'tetra') return;
+    const rect = faceCanvas.getBoundingClientRect();
+    const y = e.clientY - rect.top;
+    const isPinch = e.ctrlKey;
+    const overTetraArea = y < height * 0.68 && faceScrollView.scrollTop < 4;
+    if (!isPinch && !overTetraArea) return;
+    // Allow natural downward scroll into overview/34578 if already zoomed all the way out
+    if (!isPinch && e.deltaY > 0 && tetraZoomTarget <= 0.54) return;
+
+    e.preventDefault();
+    const sensitivity = isPinch ? 0.009 : 0.0022;
+    tetraZoomTarget = clamp(tetraZoomTarget * Math.exp(-e.deltaY * sensitivity), 0.52, 2.2);
+  }, { passive: false });
+
+  faceCanvas.addEventListener('dblclick', () => {
+    if (currentFaceId === 'tetra') {
+      tetraZoomTarget = 1.0;
+    }
+  });
 
   // 2. Menu Canvas: drag rotates mutton-fat jade tetrahedron (down = down);
   //    tap ON a face enters that face; tap OUTSIDE tetrahedron enters 「四面体」 planning space!
@@ -1183,10 +1784,10 @@
       const y = e.clientY - rect.top;
       const hitId = hitTestTetraFace(x, y);
       if (hitId) {
-        enterFace(hitId, { resetCam: true, announce: true });
+        beginUnfoldToFace(hitId);
       } else {
-        // Clicking outside the tetrahedron enters the dedicated 「四面体」 planning timer space!
-        enterFace('tetra', { resetCam: true, announce: true });
+        // Clicking empty space around the floating tetrahedron triggers whitish light point + blur-to-clear into 「四面体」
+        beginTetraSpaceTransition(x, y);
       }
     }
   });
@@ -1262,9 +1863,10 @@
     ];
   }
 
-  function renderFaceScene(nowSec) {
+  function renderFaceScene(nowSec, unfoldP = 1) {
     const ctx = faceCtx;
     const pal = FACES[currentFaceId].palette;
+    const isUnfolding = unfoldP < 0.999;
 
     if (!facePtr.down) {
       faceCam.yaw += faceCam.vx;
@@ -1289,11 +1891,23 @@
     const tiltDeg = clamp(farFloat.vx * 0.52, -4.2, 4.2);
     farChar.style.transform = `translate3d(${(farFloat.x + hoverX).toFixed(2)}px, ${(farFloat.y + hoverY).toFixed(2)}px, 0) rotate(${tiltDeg.toFixed(2)}deg)`;
 
-    const horizonY = height * 0.715;
+    // During unfold (0 -> 1): inner tetrahedron face tilts down and opens into the boundless ground
+    const invU = 1 - unfoldP;
+    const effPitch = faceCam.pitch + invU * 0.54;
+    const horizonY = height * (0.715 + invU * 0.22);
     const edgeY = horizonY + 14;
-    const ctrlY = horizonY - 28;
-    const farY = clamp(height * (0.04 + faceCam.pitch * 0.36), -height * 0.14, horizonY - 140);
-    const depthScale = (horizonY - farY) * (112 - faceCam.pitch * 44);
+    const ctrlY = horizonY - 28 * unfoldP;
+    const farY = clamp(height * (0.04 + effPitch * 0.36), -height * 0.14, horizonY - 110);
+    const depthScale = (horizonY - farY) * (112 - effPitch * 44) * (0.45 + 0.55 * unfoldP);
+
+    if (isUnfolding) {
+      const uiAlpha = clamp((unfoldP - 0.22) / 0.78, 0, 1);
+      farCharWrap.style.opacity = uiAlpha.toFixed(3);
+      farCharWrap.style.transform = `translate(-50%, ${(invU * 34).toFixed(1)}px) scale(${(0.86 + 0.14 * unfoldP).toFixed(3)})`;
+      standingWrap.style.opacity = uiAlpha.toFixed(3);
+      standingWrap.style.transform = `translate(-50%, ${(6 + invU * 32).toFixed(1)}px)`;
+      faceFooter.style.opacity = clamp((unfoldP - 0.35) / 0.65, 0, 1).toFixed(3);
+    }
 
     // Green ground expanse
     const skyGrad = ctx.createLinearGradient(0, 0, 0, edgeY);
@@ -1383,6 +1997,39 @@
     ctx.moveTo(0, edgeY);
     ctx.quadraticCurveTo(width * 0.5, ctrlY, width, edgeY);
     ctx.stroke();
+
+    // Dissolving inner jade sanctuary triangle veil as the inner face unfolds into the vast ground
+    if (isUnfolding) {
+      const veilAlpha = Math.pow(invU, 1.35);
+      ctx.save();
+      const spread = 1 + unfoldP * 1.6;
+      const apexY = height * (0.12 - unfoldP * 0.25);
+      const baseY = horizonY + invU * 80;
+      const halfW = width * 0.58 * spread;
+      const triPts = [
+        { x: width * 0.5, y: apexY },
+        { x: width * 0.5 - halfW, y: baseY },
+        { x: width * 0.5 + halfW, y: baseY },
+      ];
+
+      // Translucent jade portal glow opening outward
+      const portalGrad = ctx.createRadialGradient(
+        width * 0.5, height * 0.42, 10,
+        width * 0.5, height * 0.42, width * (0.65 + unfoldP * 0.7)
+      );
+      portalGrad.addColorStop(0, `rgba(255, 255, 250, ${(0.82 * veilAlpha).toFixed(3)})`);
+      portalGrad.addColorStop(0.55, `rgba(218, 238, 226, ${(0.58 * veilAlpha).toFixed(3)})`);
+      portalGrad.addColorStop(1, 'rgba(218, 238, 226, 0)');
+      ctx.fillStyle = portalGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Luminous inner jade triangle rim expanding beyond viewport edges
+      traceRoundedTri(ctx, triPts, 0.12);
+      ctx.strokeStyle = `rgba(255, 255, 252, ${(0.9 * veilAlpha).toFixed(3)})`;
+      ctx.lineWidth = 2.4 + invU * 3.0;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // ================= SCENE 2: MUTTON-FAT WHITE JADE TETRAHEDRON TEMPLE (羊脂白玉神庙) =================
@@ -1439,7 +2086,7 @@
     z: LIGHT_DIR.z + VIEW_DIR.z,
   });
 
-  function renderTetraTemple(ctx, dtSec, nowSec, { centerYRatio = 0.365, interactiveDown = false, updateSnapped = true } = {}) {
+  function renderTetraTemple(ctx, dtSec, nowSec, { centerYRatio = 0.365, interactiveDown = false, updateSnapped = true, diveProgress = 0, zoom = 1.0, lightPoint = null } = {}) {
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
     bgGrad.addColorStop(0, '#f8f1df');
     bgGrad.addColorStop(0.55, '#f2e6ca');
@@ -1447,12 +2094,12 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    const floatOffset = Math.sin(nowSec * 1.35) * 5.5;
-    const centerY = height * centerYRatio + floatOffset;
+    const floatOffset = Math.sin(nowSec * 1.35) * 5.5 * (1 - diveProgress);
+    const centerY = height * (centerYRatio + diveProgress * (0.46 - centerYRatio)) + floatOffset;
 
     // Warm pearlescent jade sanctuary aura
     const auraPulse = 0.93 + Math.sin(nowSec * 1.65) * 0.07;
-    const aura = ctx.createRadialGradient(width * 0.5, centerY, 8, width * 0.5, centerY, 210 * auraPulse);
+    const aura = ctx.createRadialGradient(width * 0.5, centerY, 8, width * 0.5, centerY, 210 * auraPulse * (0.75 + 0.25 * zoom));
     aura.addColorStop(0, 'rgba(255, 255, 252, 0.92)');
     aura.addColorStop(0.38, 'rgba(252, 249, 240, 0.52)');
     aura.addColorStop(0.72, 'rgba(244, 245, 238, 0.18)');
@@ -1481,7 +2128,9 @@
     }
 
     // Continuous silent rotation by default; follows hand velocity on drag
-    if (!interactiveDown) {
+    if (diveProgress > 0 && enterTransition.active && enterTransition.faceId) {
+      tetraQuat = quatSlerp(enterTransition.startQuat, TARGET_QUATS[enterTransition.faceId], Math.min(1, diveProgress * 1.25));
+    } else if (!interactiveDown) {
       const speed = Math.hypot(tetraSpinVel.x, tetraSpinVel.y);
       if (updateSnapped && manualTargetFace) {
         tetraQuat = quatSlerp(tetraQuat, TARGET_QUATS[manualTargetFace], Math.min(1, dtSec * 6.5));
@@ -1510,8 +2159,8 @@
     }
 
     const mat = quatToMat3(tetraQuat);
-    const scale = width * 0.305;
-    const camDist = 4.2;
+    const scale = width * (0.305 * zoom + diveProgress * 1.18);
+    const camDist = 4.2 - diveProgress * 1.1;
 
     const transformed = TETRA_VERTS.map((v) => applyMat3(mat, v));
     const projected = transformed.map((v) => {
@@ -1654,15 +2303,62 @@
     }
 
     for (const c of clouds) {
-      if (c.layer === 'front') drawCloud(ctx, c, 0.86);
+      if (c.layer === 'front') drawCloud(ctx, c, 0.86 * (1 - diveProgress));
+    }
+
+    // Luminous celadon-jade portal bloom as camera passes into the tetrahedron
+    if (diveProgress > 0.15) {
+      const bloomAlpha = clamp((diveProgress - 0.15) / 0.85, 0, 1);
+      const portalBloom = ctx.createRadialGradient(width * 0.5, centerY, 6, width * 0.5, centerY, width * (0.35 + bloomAlpha * 0.85));
+      portalBloom.addColorStop(0, `rgba(255, 255, 252, ${(0.92 * bloomAlpha).toFixed(3)})`);
+      portalBloom.addColorStop(0.55, `rgba(218, 238, 226, ${(0.78 * bloomAlpha).toFixed(3)})`);
+      portalBloom.addColorStop(1, `rgba(182, 218, 200, ${(0.45 * bloomAlpha).toFixed(3)})`);
+      ctx.fillStyle = portalBloom;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    // Whitish glowing light point & soft veil when clicking empty space to enter 「四面体」 sub-view
+    if (lightPoint) {
+      const { x, y, phase, p } = lightPoint;
+      ctx.save();
+      if (phase === 'in') {
+        const coreR = 14 + p * 84;
+        const haloR = 32 + p * 195;
+        const ptGrad = ctx.createRadialGradient(x, y, 2, x, y, haloR);
+        ptGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.98 * (1 - p * 0.15)).toFixed(3)})`);
+        ptGrad.addColorStop(0.28, `rgba(255, 253, 246, ${(0.82 * (1 - p * 0.1)).toFixed(3)})`);
+        ptGrad.addColorStop(0.65, `rgba(255, 250, 238, ${(0.34 * p).toFixed(3)})`);
+        ptGrad.addColorStop(1, 'rgba(255, 250, 238, 0)');
+        ctx.fillStyle = ptGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Expanding pearlescent ring
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.85 * (1 - p * 0.5)).toFixed(3)})`;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(x, y, coreR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Gentle whole-screen white-ivory veil
+        ctx.fillStyle = `rgba(255, 254, 248, ${(p * 0.42).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      } else {
+        // Phase 'out': soft luminous veil fading away as view sharpens
+        const fade = 1 - p;
+        ctx.fillStyle = `rgba(255, 254, 248, ${(fade * 0.42).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      }
+      ctx.restore();
     }
   }
 
-  function renderMenuScene(dtSec, nowSec) {
+  function renderMenuScene(dtSec, nowSec, diveProgress = 0, lightPoint = null) {
     renderTetraTemple(menuCtx, dtSec, nowSec, {
       centerYRatio: 0.365,
       interactiveDown: menuPtr.down,
-      updateSnapped: true,
+      updateSnapped: diveProgress === 0 && !lightPoint,
+      diveProgress,
+      lightPoint,
     });
   }
 
@@ -1671,6 +2367,51 @@
     const nowMs = Date.now();
     const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - lastTickTime) / 1000));
     lastTickTime = nowMs;
+
+    let diveProgress = 0;
+    let unfoldProgress = 1;
+    let tetraLightPoint = null;
+
+    if (enterTransition.active) {
+      const rawT = clamp((performance.now() - enterTransition.startMs) / enterTransition.durationMs, 0, 1);
+      if (rawT < 0.42) {
+        diveProgress = easeInCubic(rawT / 0.42);
+      } else {
+        if (!enterTransition.switchedToFace) {
+          enterTransition.switchedToFace = true;
+          enterFace(enterTransition.faceId, { resetCam: true, announce: true });
+        }
+        unfoldProgress = easeOutCubic((rawT - 0.42) / 0.58);
+      }
+      if (rawT >= 1) {
+        enterTransition.active = false;
+        clearUnfoldOverlayStyles();
+      }
+    } else if (tetraSpaceTransition.active) {
+      const rawT = clamp((performance.now() - tetraSpaceTransition.startMs) / tetraSpaceTransition.durationMs, 0, 1);
+      if (rawT < 0.44) {
+        const p = easeOutCubic(rawT / 0.44);
+        tetraLightPoint = { x: tetraSpaceTransition.x, y: tetraSpaceTransition.y, phase: 'in', p };
+        menuView.style.filter = `blur(${(p * 11).toFixed(2)}px) brightness(${(1 + p * 0.14).toFixed(3)})`;
+      } else {
+        if (!tetraSpaceTransition.switched) {
+          tetraSpaceTransition.switched = true;
+          menuView.style.filter = '';
+          enterFace('tetra', { resetCam: true, announce: true });
+        }
+        const p = easeOutCubic((rawT - 0.44) / 0.56);
+        tetraLightPoint = { x: tetraSpaceTransition.x, y: tetraSpaceTransition.y, phase: 'out', p };
+        const blurPx = (1 - p) * 11;
+        faceScrollView.style.filter = `blur(${blurPx.toFixed(2)}px) brightness(${(1 + (1 - p) * 0.14).toFixed(3)})`;
+      }
+      if (rawT >= 1) {
+        tetraSpaceTransition.active = false;
+        clearUnfoldOverlayStyles();
+      }
+    }
+
+    // Smoothly ease 「四面体」 sub-view zoom
+    tetraZoom += (tetraZoomTarget - tetraZoom) * Math.min(1, dtSec * 12);
 
     if (currentView === 'face') {
       if (!isPaused && !scrub.active) {
@@ -1689,12 +2430,14 @@
           centerYRatio: 0.43,
           interactiveDown: facePtr.down && !facePtr.scrollMode,
           updateSnapped: false,
+          zoom: tetraZoom,
+          lightPoint: tetraLightPoint,
         });
       } else {
-        renderFaceScene(ts * 0.001);
+        renderFaceScene(ts * 0.001, unfoldProgress);
       }
     } else {
-      renderMenuScene(dtSec, ts * 0.001);
+      renderMenuScene(dtSec, ts * 0.001, diveProgress, tetraLightPoint);
     }
 
     requestAnimationFrame(tick);
@@ -1707,7 +2450,10 @@
 
   setInterval(() => {
     saveJSON(STORAGE_KEYS.ACCUM, accumStore);
-  }, 5000);
+    if (syncState.available === true && !scrub.active && !isEditingOverview) {
+      pullCloudState(false);
+    }
+  }, 4500);
 
   // ================= INIT =================
   if ('serviceWorker' in navigator) {
@@ -1715,6 +2461,7 @@
   }
 
   const { faceId: initialFace } = detectDefaultFace();
-  enterFace(initialFace, { resetCam: true, announce: false });
+  enterFace(initialFace, { resetCam: true, announce: false, fromSync: true });
+  pullCloudState(true);
   requestAnimationFrame(tick);
 })();

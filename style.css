@@ -447,6 +447,81 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   gap: 4px;
 }
 
+/* Space Overview Block (综述区: seamless beige bg, brown text, borderless bottom-right edit button) */
+.face-overview-block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px 16px;
+  border-bottom: 1px solid rgba(78, 51, 38, 0.12);
+  background: transparent;
+}
+
+.overview-display {
+  min-height: 92px;
+  font-size: 14px;
+  line-height: 1.78;
+  color: var(--ink-dark);
+  white-space: pre-wrap;
+  word-break: break-word;
+  letter-spacing: 0.02em;
+}
+
+.overview-display.is-empty {
+  color: rgba(78, 51, 38, 0.44);
+}
+
+.overview-editor {
+  width: 100%;
+  min-height: 112px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-dark);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.78;
+  letter-spacing: 0.02em;
+  resize: vertical;
+  outline: none;
+}
+
+.overview-editor::placeholder {
+  color: rgba(78, 51, 38, 0.4);
+}
+
+.overview-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.overview-edit-btn {
+  border: none;
+  background: transparent;
+  color: rgba(78, 51, 38, 0.62);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 2px;
+  cursor: pointer;
+  letter-spacing: 0.06em;
+  transition: color 0.16s ease, opacity 0.16s ease;
+}
+
+.overview-edit-btn:hover {
+  color: var(--ink-dark);
+}
+
+/* Diving into tetrahedron transition: fade menu overlays smoothly */
+.menu-view.is-diving .menu-top-bar,
+.menu-view.is-diving .menu-bottom-bar {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+
 .tasks-header h2 {
   font-size: 17px;
   font-weight: 600;
@@ -579,8 +654,75 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
 }
 
 .published-card.done {
-  background: rgba(126, 185, 159, 0.16);
-  border-color: rgba(78, 125, 103, 0.36);
+  background: rgba(252, 250, 244, 0.92);
+  border-color: rgba(78, 51, 38, 0.28);
+}
+
+/* Completed task 4h-based proportional timeline bar (matches top progress bar) */
+.task-timeline-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+}
+
+.task-timeline-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: rgba(78, 51, 38, 0.7);
+  font-variant-numeric: tabular-nums;
+}
+
+.task-timeline-frame {
+  position: relative;
+  width: 100%;
+  height: 18px;
+  border-radius: 999px;
+  border: 1.8px solid var(--earth-bar-border);
+  background: var(--earth-bar-bg);
+  padding: 2px;
+}
+
+.task-timeline-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--earth-bar-bg);
+  overflow: hidden;
+}
+
+.task-seg-prev {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(124, 88, 68, 0.36);
+  border-radius: 999px 0 0 999px;
+}
+
+.task-seg-curr {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 4px;
+  background: var(--earth-bar-fill);
+  border-radius: 999px;
+}
+
+.task-seg-curr.has-prev {
+  border-radius: 2px 999px 999px 2px;
+}
+
+.task-timeline-4h-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--earth-bar-bg);
+  z-index: 3;
 }
 
 .published-card-top {
@@ -1056,23 +1198,61 @@ input[type="number"] {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  position: relative;
 }
 
 .settings-row {
   display: grid;
-  grid-template-columns: 76px 1fr auto 1fr;
+  grid-template-columns: 20px 66px 1fr auto 1fr;
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(255, 252, 245, 0.72);
+  background: rgba(255, 252, 245, 0.78);
   border: 1px solid rgba(78, 51, 38, 0.12);
+  transition: box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+  position: relative;
+}
+
+.settings-row.is-dragging {
+  z-index: 12;
+  background: #fffdf8;
+  border-color: rgba(78, 51, 38, 0.36);
+  box-shadow: 0 10px 24px rgba(78, 51, 38, 0.18);
+  transition: none;
+}
+
+.settings-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 28px;
+  color: rgba(78, 51, 38, 0.42);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.settings-drag-handle:active {
+  cursor: grabbing;
+  color: var(--ink-dark);
+}
+
+.settings-drag-handle svg {
+  width: 14px;
+  height: 14px;
 }
 
 .settings-row-name {
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-dark);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .settings-target-row {
@@ -1091,6 +1271,50 @@ input[type="number"] {
 .settings-target-row input {
   width: 80px;
   text-align: center;
+}
+
+.settings-sync-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 252, 245, 0.72);
+  border: 1px solid rgba(78, 51, 38, 0.12);
+  font-size: 12px;
+  color: var(--ink-dark);
+}
+
+.settings-sync-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sync-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(78, 51, 38, 0.1);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.sync-badge.is-online {
+  background: rgba(126, 185, 159, 0.24);
+  color: #2f5b4a;
+}
+
+.settings-sync-row input {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(78, 51, 38, 0.18);
+  background: #fcfaf4;
+  color: var(--ink-dark);
+  font-size: 12px;
 }
 
 .modal-actions {

@@ -14,7 +14,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=13" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -117,15 +117,29 @@
           </footer>
         </section>
 
-        <!-- Page 2: Seamless Beige Long-Page Task Composer (3 4 5 7 8 Levels + Published Feed) -->
+        <!-- Page 2: Seamless Beige Long-Page Overview + Next Space Composer (3 4 5 7 8 Levels + Published Feed) -->
         <section class="face-tasks-section" id="face-tasks-section">
+          <!-- Space Overview (综述区: between timeline and 3 4 5 7 8, same beige bg, brown text, borderless bottom-right edit button) -->
+          <div class="face-overview-block" id="face-overview-block">
+            <div class="overview-display is-empty" id="overview-display">在此留白，写下这一空间的综述……</div>
+            <textarea
+              id="overview-editor"
+              class="overview-editor hidden"
+              rows="4"
+              placeholder="在此写下这一空间的综述……"
+            ></textarea>
+            <div class="overview-actions">
+              <button type="button" id="btn-edit-overview" class="overview-edit-btn">编辑</button>
+            </div>
+          </div>
+
           <div class="tasks-header">
-            <h2 id="tasks-section-title">观真得智 · 层次任务</h2>
-            <p id="tasks-section-sub" class="tasks-sub">选择 3 / 4 / 5 / 7 / 8 层次，写下细分要完成的任务</p>
+            <h2 id="tasks-section-title">观真得智 · 下一个要进入的空间</h2>
+            <p id="tasks-section-sub" class="tasks-sub">选择 3 / 4 / 5 / 7 / 8 层次，聚焦下一个要打开的空间</p>
           </div>
 
           <!-- 5 Circular Level Selector Buttons: 3, 4, 5, 7, 8 -->
-          <div class="level-selector" id="level-selector" role="radiogroup" aria-label="任务层次">
+          <div class="level-selector" id="level-selector" role="radiogroup" aria-label="下一个要进入的空间层次">
             <button type="button" class="level-btn active" data-level="3">3</button>
             <button type="button" class="level-btn" data-level="4">4</button>
             <button type="button" class="level-btn" data-level="5">5</button>
@@ -138,18 +152,18 @@
             <textarea
               id="task-input"
               rows="4"
-              placeholder="在此写下这一层次要完成的细分任务..."
+              placeholder="写下下一个要进入的空间……"
               required
             ></textarea>
             <div class="task-compose-actions">
-              <span class="selected-level-hint" id="selected-level-hint">当前层次：Level 3</span>
+              <span class="selected-level-hint" id="selected-level-hint">目标空间层次：3</span>
               <button type="submit" class="publish-btn">发布</button>
             </div>
           </form>
 
-          <!-- Published Tasks List ("已发布" 形式的内容) -->
+          <!-- Published Feed ("已发布" 形式的内容) -->
           <div class="published-header">
-            <span>已发布</span>
+            <span>已发布 · 下一个要进入的空间</span>
             <span class="published-count" id="published-count">0 条</span>
           </div>
           <ul id="published-list" class="published-list"></ul>
@@ -208,7 +222,7 @@
           <div class="sheet-header">
             <div>
               <h2>默认时段与 24h 周期设置</h2>
-              <p class="sheet-sub">每日以「恒酣」开始时间为新的 24 小时起点</p>
+              <p class="sheet-sub">以「恒酣」起点计 24h · 改开始时间自动按目标时长推算结束时间</p>
             </div>
             <button class="icon-close" data-close="settings-modal" aria-label="关闭">✕</button>
           </div>
@@ -219,6 +233,14 @@
             <div class="settings-target-row">
               <label for="target-hours-input">单次基准目标（小时）</label>
               <input id="target-hours-input" type="number" min="0.5" max="24" step="0.5" value="4" />
+            </div>
+
+            <div class="settings-sync-row">
+              <div class="settings-sync-top">
+                <label for="sync-room-input">跨设备同步暗号（iPhone / Mac 一致即同步）</label>
+                <span id="sync-status-badge" class="sync-badge">本地模式</span>
+              </div>
+              <input id="sync-room-input" type="text" maxlength="40" placeholder="默认 default（可填字母数字，如 sz2026）" />
             </div>
 
             <div class="modal-actions">
@@ -237,7 +259,7 @@
           <div class="sheet-header">
             <div>
               <h2>破 · 莲花倒计时</h2>
-              <p class="sheet-sub">出庙处理琐事不沉迷，完成即立刻卸载垃圾 App</p>
+              <p class="sheet-sub">出庙处理琐事不沉迷，办完即回四面体神庙</p>
             </div>
             <button class="icon-close" data-close="release-modal" aria-label="关闭">✕</button>
           </div>
@@ -251,24 +273,25 @@
                 <button type="button" class="chip-btn selected" data-mins="5">5 min</button>
                 <button type="button" class="chip-btn" data-mins="10">10 min</button>
                 <button type="button" class="chip-btn" data-mins="15">15 min</button>
-                <input id="lotus-mins-input" type="number" min="1" max="60" value="5" class="lotus-mins-num" />
+                <input id="lotus-mins-input" type="number" min="1" max="240" value="5" class="lotus-mins-num" />
               </div>
             </div>
 
             <div class="lotus-field">
-              <label class="field-label">本次不得不使用的垃圾 App / 目标</label>
+              <label class="field-label">本次要处理的事项 / 临时 App</label>
               <div class="release-chips" id="lotus-app-chips">
                 <button type="button" class="chip-btn" data-app="淘宝">淘宝</button>
                 <button type="button" class="chip-btn" data-app="微信">微信</button>
                 <button type="button" class="chip-btn" data-app="拼多多">拼多多</button>
                 <button type="button" class="chip-btn" data-app="小红书">小红书</button>
+                <button type="button" class="chip-btn" data-app="其他">其他</button>
               </div>
-              <input id="lotus-goal-input" type="text" placeholder="例如：买完某样日用品就立刻退出卸载" />
+              <input id="lotus-goal-input" type="text" placeholder="例如：买完日用品即退卸载，或看病、吃饭、看其他 App" />
             </div>
 
             <div class="lotus-field">
               <label class="field-label">执行步骤（每行一步）</label>
-              <textarea id="lotus-steps-input" rows="3" placeholder="1. 直接搜索目标商品并下单&#10;2. 确认后立刻关闭，不看推荐流&#10;3. 马上卸载该 App，回到神庙"></textarea>
+              <textarea id="lotus-steps-input" rows="3" placeholder="1. 直奔目标完成操作&#10;2. 完成后不逗留、不刷无关信息流&#10;3. 若是临时 App 立刻卸载，马上回到神庙"></textarea>
             </div>
 
             <button type="button" id="btn-start-lotus" class="primary-btn full-width">
@@ -282,10 +305,10 @@
             <div class="lotus-active-goal" id="lotus-active-goal">目标：快速处理琐事</div>
             <ul class="lotus-steps-checklist" id="lotus-steps-checklist"></ul>
             <div class="lotus-reminder-box">
-              完成后请立刻关闭并卸载垃圾 App（如淘宝 / 微信 / 拼多多），以莲花姿态回归四面体神庙。
+              完成后请立刻抽离（若用了临时垃圾 App 请马上卸载），以莲花姿态回归四面体神庙。
             </div>
             <button type="button" id="btn-finish-lotus" class="primary-btn full-width">
-              已完成并卸载 · 回归神庙
+              已完成 · 回归神庙
             </button>
           </div>
 
@@ -293,7 +316,7 @@
           <div id="lotus-alarm" class="lotus-section lotus-alarm-box hidden">
             <div class="alarm-badge">时间已到 · 立刻终止！</div>
             <div class="alarm-title">不要沉迷在狭小垃圾容器里</div>
-            <p class="alarm-desc" id="alarm-goal-desc">请立刻退出并卸载当前垃圾 App，马上回到你的四面体神庙。</p>
+            <p class="alarm-desc" id="alarm-goal-desc">倒计时已达阈值，请立刻抽离（临时 App 请马上卸载），回到你的四面体神庙。</p>
             <button type="button" id="btn-stop-alarm" class="alarm-stop-btn full-width">
               关闭闹钟 · 立刻回归神庙
             </button>
@@ -309,6 +332,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
