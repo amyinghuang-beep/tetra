@@ -10,9 +10,13 @@
     BOUNDARY_NOTES: 'tetra_space_boundary_notes_v1',
     STAND_NOTES: 'tetra_space_stand_notes_v1',
     DELETED_IDS: 'tetra_space_deleted_ids_v1',
+    TRASH: 'tetra_space_trash_v1',
+    PURGED_TRASH: 'tetra_space_purged_trash_v1',
     BACKUP_RING: 'tetra_space_backup_ring_v1',
     SYNC_META: 'tetra_space_sync_meta_v1',
   };
+
+  const TRASH_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7-day trash retention
 
   const UNIFIED_PALETTE = {
     topShade: '#3d6159',
@@ -215,22 +219,45 @@
     deletedIds = {};
   }
 
+  let trashItems = loadJSON(STORAGE_KEYS.TRASH, []);
+  if (!Array.isArray(trashItems)) trashItems = [];
+
+  let purgedTrashIds = loadJSON(STORAGE_KEYS.PURGED_TRASH, {});
+  if (!purgedTrashIds || typeof purgedTrashIds !== 'object' || Array.isArray(purgedTrashIds)) {
+    purgedTrashIds = {};
+  }
+
+  function purgeExpiredTrash() {
+    const nowMs = Date.now();
+    const before = trashItems.length;
+    trashItems = trashItems.filter((entry) => {
+      if (!entry || !entry.item) return false;
+      const trashedAt = Number(entry.trashedAt) || 0;
+      if (trashedAt > 0 && nowMs - trashedAt >= TRASH_TTL_MS) return false;
+      return true;
+    });
+    if (trashItems.length !== before) {
+      saveJSON(STORAGE_KEYS.TRASH, trashItems);
+    }
+  }
+  purgeExpiredTrash();
+
   const IS_LOCAL_PREVIEW_HOST =
     window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 
   const legacySyncMeta = loadJSON(STORAGE_KEYS.SYNC_META, null);
   const syncMeta =
     legacySyncMeta && legacySyncMeta.v === 3
-      ? legacySyncMeta
+      ? { ...legacySyncMeta, room: 'default' }
       : {
           v: 3,
-          room: (legacySyncMeta && legacySyncMeta.room) || 'default',
+          room: 'default',
           updatedAt: 0,
           settingsUpdatedAt: (legacySyncMeta && Number(legacySyncMeta.settingsUpdatedAt)) || 0,
           accumUpdatedAt: (legacySyncMeta && Number(legacySyncMeta.accumUpdatedAt)) || 0,
           dirty: false,
         };
-  if (!legacySyncMeta || legacySyncMeta.v !== 3) {
+  if (!legacySyncMeta || legacySyncMeta.v !== 3 || legacySyncMeta.room !== 'default') {
     saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
   }
   let localWriteSeq = 0;
@@ -948,6 +975,30 @@
     });
   }
 
+  function formatFullDateTime(ms, fallbackStr = '') {
+    const num = Number(ms);
+    if (Number.isFinite(num) && num > 1000000000000) {
+      const d = new Date(num);
+      if (!Number.isNaN(d.getTime())) {
+        const y = d.getFullYear();
+        const mo = String(d.getMonth() + 1).padStart(2, '0');
+        const da = String(d.getDate()).padStart(2, '0');
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        return `${y}/${mo}/${da} ${hh}:${mm}`;
+      }
+    }
+    return fallbackStr || '';
+  }
+
+  function getItemDisplayDate(item) {
+    if (!item || typeof item !== 'object') return '';
+    if (item.dateStr && /^\d{4}\//.test(String(item.dateStr))) return String(item.dateStr);
+    const derived = formatFullDateTime(item.id);
+    if (derived) return derived;
+    return String(item.dateStr || item.time || '');
+  }
+
   function renderPublishedTasks() {
     const face = FACES[currentFaceId];
     const list = tasksByFace[currentFaceId] || [];
@@ -971,7 +1022,7 @@
       li.innerHTML = `
         <div class="published-card-top">
           <span class="published-level-pill">Level ${escapeHTML(String(item.level))}</span>
-          <span class="published-time">${escapeHTML(item.time)}</span>
+          <span class="published-time">${escapeHTML(getItemDisplayDate(item))}</span>
         </div>
         <div class="published-body">${escapeHTML(item.text)}</div>
         <div class="published-foot">
@@ -1023,6 +1074,7 @@
         if (footEl) footEl.classList.add('hidden');
         ta.focus();
         ta.setSelectionRange(ta.value.length, ta.value.length);
+        bringEditableToTop(ta);
       });
       li.querySelector('.toggle-done').addEventListener('click', () => {
         const snapshot = {
@@ -1059,13 +1111,8 @@
         showTaskUndoPill(snapshot, item.done ? '已标记完成 · 撤回' : '已取消完成 · 撤回');
       });
       li.querySelector('.delete-btn').addEventListener('click', () => {
-        deletedIds[String(item.id)] = Date.now();
-        saveJSON(STORAGE_KEYS.DELETED_IDS, deletedIds);
-        tasksByFace[currentFaceId] = (tasksByFace[currentFaceId] || []).filter((t) => t.id !== item.id);
-        saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
-        recordLocalBackupSnapshot();
-        renderPublishedTasks();
-        scheduleCloudSync(true);
+        moveEntriesToTrash([{ faceId: currentFaceId, category: 'tasks', item }]);
+        showToast('已移入垃圾站（保留 7 天，随时可恢复）');
       });
       publishedList.appendChild(li);
     }
@@ -1127,15 +1174,17 @@
     e.preventDefault();
     const text = taskInput.value.trim();
     if (!text) return;
-    const now = new Date();
-    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const nowMs = Date.now();
+    const now = new Date(nowMs);
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const dateStr = formatFullDateTime(nowMs);
     tasksByFace[currentFaceId] = tasksByFace[currentFaceId] || [];
     tasksByFace[currentFaceId].unshift({
       id: nowMs,
       updatedAt: nowMs,
       level: selectedLevel,
       text,
+      dateStr,
       time: timeStr,
       done: false,
     });
@@ -1315,7 +1364,7 @@
       li.className = 'dawn-history-card';
       li.innerHTML = `
         <div class="dawn-history-top">
-          <span>${escapeHTML(item.dateStr || item.time || '')}</span>
+          <span>${escapeHTML(getItemDisplayDate(item))}</span>
           ${cfg.showDur ? `<span class="dawn-history-dur">训练 ${escapeHTML(item.duration || '0m')}</span>` : ''}
         </div>
         <div class="dawn-history-body">${escapeHTML(item.text)}</div>
@@ -1355,16 +1404,12 @@
         if (footEl) footEl.classList.add('hidden');
         ta.focus();
         ta.setSelectionRange(ta.value.length, ta.value.length);
+        bringEditableToTop(ta);
       });
       li.querySelector('.delete-btn').addEventListener('click', () => {
-        deletedIds[String(item.id)] = Date.now();
-        saveJSON(STORAGE_KEYS.DELETED_IDS, deletedIds);
-        cfg.storeObj[currentFaceId] = (cfg.storeObj[currentFaceId] || []).filter((it) => it.id !== item.id);
-        saveJSON(cfg.storageKey, cfg.storeObj);
-        recordLocalBackupSnapshot();
-        renderDawnInsights();
-        renderTrinitySection();
-        scheduleCloudSync(true);
+        const cat = sanctuaryMode === 'stand' ? 'stand' : sanctuaryMode === 'boundary' ? 'boundary' : 'insights';
+        moveEntriesToTrash([{ faceId: currentFaceId, category: cat, item }]);
+        showToast('已移入垃圾站（保留 7 天，随时可恢复）');
       });
       dawnHistoryList.appendChild(li);
     }
@@ -1424,10 +1469,9 @@
     if (!text) return;
     const face = FACES[currentFaceId];
     const cfg = getSanctuaryConfig(sanctuaryMode, face);
-    const now = new Date();
-    const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const duration = formatCompactDuration(getEffectiveMinutes(currentFaceId));
     const nowMs = Date.now();
+    const dateStr = formatFullDateTime(nowMs);
+    const duration = formatCompactDuration(getEffectiveMinutes(currentFaceId));
     cfg.storeObj[currentFaceId] = cfg.storeObj[currentFaceId] || [];
     cfg.storeObj[currentFaceId].unshift({
       id: nowMs,
@@ -1526,6 +1570,21 @@
     enterTransition.active = false;
     tetraSpaceTransition.active = false;
     clearUnfoldOverlayStyles();
+
+    // Auto-pause active timer whenever stepping back to the Main Tetrahedron Temple
+    const wasRunning = currentView === 'face' && !isPaused;
+    if (currentView === 'face') {
+      ensureCycleFresh();
+      accumStore.minutes[currentFaceId] = getEffectiveMinutes(currentFaceId);
+      accumStore.manualOverride[currentFaceId] = true;
+      isPaused = true;
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+      syncPauseUI();
+      if (wasRunning) {
+        scheduleCloudSync(true);
+      }
+    }
+
     currentView = 'menu';
     document.documentElement.dataset.view = 'menu';
     document.body.dataset.view = 'menu';
@@ -1541,6 +1600,9 @@
     menuView.classList.add('active');
     renderMenuDots();
     updateBars();
+    if (wasRunning) {
+      showToast('已退回母界面 · 计时自动暂停');
+    }
   }
 
   function renderMenuDots() {
@@ -1863,20 +1925,724 @@
       settingsRows.appendChild(row);
     }
     targetHoursInput.value = String(settings.targetHours || 4);
-    syncRoomInput.value = syncMeta.room === 'default' ? '' : syncMeta.room;
     updateSyncBadge();
+    updateTrashBadges();
     openSheet(settingsModal);
   }
 
-  targetHoursInput.addEventListener('change', persistSettingsFromModal);
+  // ================= EDITORIAL PDF REPORT EXPORT & 7-DAY TRASH BIN =================
+  const archiveModal = document.getElementById('archive-modal');
+  const btnOpenExport = document.getElementById('btn-open-export');
+  const btnOpenTrash = document.getElementById('btn-open-trash');
+  const trashCountPill = document.getElementById('trash-count-pill');
+  const trashTabCount = document.getElementById('trash-tab-count');
+  const tabBtnExport = document.getElementById('tab-btn-export');
+  const tabBtnTrash = document.getElementById('tab-btn-trash');
+  const archiveTabExport = document.getElementById('archive-tab-export');
+  const archiveTabTrash = document.getElementById('archive-tab-trash');
 
-  syncRoomInput.addEventListener('change', () => {
-    const cleaned = syncRoomInput.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40) || 'default';
-    syncMeta.room = cleaned;
-    syncMeta.updatedAt = 0;
-    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
-    pullCloudState(true);
+  const exportFaceChecks = document.getElementById('export-face-checks');
+  const exportCatChecks = document.getElementById('export-cat-checks');
+  const btnToggleAllFaces = document.getElementById('btn-toggle-all-faces');
+  const exportRangePresets = document.getElementById('export-range-presets');
+  const exportDateStart = document.getElementById('export-date-start');
+  const exportDateEnd = document.getElementById('export-date-end');
+  const exportTrashAfter = document.getElementById('export-trash-after');
+  const exportMatchSummary = document.getElementById('export-match-summary');
+  const btnGenerateReport = document.getElementById('btn-generate-report');
+
+  const trashListEl = document.getElementById('trash-list');
+  const btnTrashRestoreAll = document.getElementById('btn-trash-restore-all');
+  const btnTrashEmptyAll = document.getElementById('btn-trash-empty-all');
+
+  const reportPreviewOverlay = document.getElementById('report-preview-overlay');
+  const reportPreviewDoc = document.getElementById('report-preview-doc');
+  const printReportRoot = document.getElementById('print-report-root');
+  const btnCloseReport = document.getElementById('btn-close-report');
+  const btnCopyReportText = document.getElementById('btn-copy-report-text');
+  const btnPrintReportPdf = document.getElementById('btn-print-report-pdf');
+  const reportPostTrashBanner = document.getElementById('report-post-trash-banner');
+  const reportPostTrashText = document.getElementById('report-post-trash-text');
+  const btnConfirmBatchTrash = document.getElementById('btn-confirm-batch-trash');
+
+  let lastPreparedExport = null;
+  let emptyTrashConfirmArmed = false;
+  let emptyTrashConfirmTimer = null;
+
+  const CATEGORY_META = {
+    tasks: { label: '下一个要进入的空间', short: '空间任务', getStore: () => tasksByFace, storageKey: STORAGE_KEYS.TASKS },
+    stand: { label: '站位与心法', short: '站位心法', getStore: () => standNotesByFace, storageKey: STORAGE_KEYS.STAND_NOTES },
+    boundary: { label: '边界与预测模型', short: '边界模型', getStore: () => boundaryNotesByFace, storageKey: STORAGE_KEYS.BOUNDARY_NOTES },
+    insights: { label: '历次所得交代', short: '所得交代', getStore: () => insightsByFace, storageKey: STORAGE_KEYS.INSIGHTS },
+  };
+
+  function getCategoryDisplayName(faceId, category) {
+    const face = FACES[faceId] || FACES.zhen;
+    if (category === 'tasks') return '下一个要进入的空间';
+    if (category === 'stand') return `「${face.stand}」· 站位心法`;
+    if (category === 'boundary') return `「最${face.boundary}」· 边界模型`;
+    return `「${face.result || '所得'}」· 所得交代`;
+  }
+
+  function updateTrashBadges() {
+    purgeExpiredTrash();
+    const n = trashItems.length;
+    if (trashCountPill) trashCountPill.textContent = String(n);
+    if (trashTabCount) trashTabCount.textContent = String(n);
+  }
+
+  function moveEntriesToTrash(entries) {
+    if (!Array.isArray(entries) || entries.length === 0) return 0;
+    recordLocalBackupSnapshot();
+    const nowMs = Date.now();
+    const touchedStorageKeys = new Set();
+    let movedCount = 0;
+
+    for (const entry of entries) {
+      const { faceId, category, item } = entry;
+      const meta = CATEGORY_META[category];
+      if (!meta || !item || item.id === undefined || item.id === null) continue;
+      const store = meta.getStore();
+      const arr = Array.isArray(store[faceId]) ? store[faceId] : [];
+      const exists = arr.some((x) => x && x.id === item.id);
+      if (!exists) continue;
+
+      store[faceId] = arr.filter((x) => x && x.id !== item.id);
+      touchedStorageKeys.add(meta.storageKey);
+      deletedIds[String(item.id)] = nowMs;
+
+      const trashKey = `${category}:${faceId}:${item.id}:${nowMs}`;
+      trashItems.unshift({
+        trashKey,
+        id: item.id,
+        faceId,
+        category,
+        item: { ...item },
+        trashedAt: nowMs,
+      });
+      movedCount += 1;
+    }
+
+    if (movedCount === 0) return 0;
+    purgeExpiredTrash();
+    saveJSON(STORAGE_KEYS.DELETED_IDS, deletedIds);
+    saveJSON(STORAGE_KEYS.TRASH, trashItems);
+    for (const sk of touchedStorageKeys) {
+      if (sk === STORAGE_KEYS.TASKS) saveJSON(sk, tasksByFace);
+      else if (sk === STORAGE_KEYS.INSIGHTS) saveJSON(sk, insightsByFace);
+      else if (sk === STORAGE_KEYS.BOUNDARY_NOTES) saveJSON(sk, boundaryNotesByFace);
+      else if (sk === STORAGE_KEYS.STAND_NOTES) saveJSON(sk, standNotesByFace);
+    }
+
+    renderPublishedTasks();
+    if (!dawnResultView.classList.contains('hidden')) renderDawnInsights();
+    renderTrinitySection();
+    updateTrashBadges();
+    renderTrashList();
+    updateExportMatchSummary();
+    scheduleCloudSync(true);
+    return movedCount;
+  }
+
+  function restoreTrashEntries(trashKeys) {
+    if (!Array.isArray(trashKeys) || trashKeys.length === 0) return 0;
+    const keySet = new Set(trashKeys);
+    const nowMs = Date.now();
+    const touchedStorageKeys = new Set();
+    let restored = 0;
+
+    const remaining = [];
+    for (const entry of trashItems) {
+      if (!entry || !keySet.has(entry.trashKey)) {
+        remaining.push(entry);
+        continue;
+      }
+      const meta = CATEGORY_META[entry.category];
+      if (meta && entry.item) {
+        const store = meta.getStore();
+        store[entry.faceId] = Array.isArray(store[entry.faceId]) ? store[entry.faceId] : [];
+        const revived = { ...entry.item, updatedAt: nowMs };
+        // Remove any duplicate before reinserting
+        store[entry.faceId] = store[entry.faceId].filter((x) => x && x.id !== revived.id);
+        store[entry.faceId].push(revived);
+        store[entry.faceId].sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+        touchedStorageKeys.add(meta.storageKey);
+        // Clear or supersede deletedIds timestamp so CRDT merge resurrects across all devices!
+        delete deletedIds[String(revived.id)];
+        purgedTrashIds[entry.trashKey] = nowMs;
+        restored += 1;
+      }
+    }
+
+    if (restored === 0) return 0;
+    trashItems = remaining;
+    saveJSON(STORAGE_KEYS.TRASH, trashItems);
+    saveJSON(STORAGE_KEYS.PURGED_TRASH, purgedTrashIds);
+    saveJSON(STORAGE_KEYS.DELETED_IDS, deletedIds);
+    for (const sk of touchedStorageKeys) {
+      if (sk === STORAGE_KEYS.TASKS) saveJSON(sk, tasksByFace);
+      else if (sk === STORAGE_KEYS.INSIGHTS) saveJSON(sk, insightsByFace);
+      else if (sk === STORAGE_KEYS.BOUNDARY_NOTES) saveJSON(sk, boundaryNotesByFace);
+      else if (sk === STORAGE_KEYS.STAND_NOTES) saveJSON(sk, standNotesByFace);
+    }
+
+    recordLocalBackupSnapshot();
+    renderPublishedTasks();
+    if (!dawnResultView.classList.contains('hidden')) renderDawnInsights();
+    renderTrinitySection();
+    updateTrashBadges();
+    renderTrashList();
+    updateExportMatchSummary();
+    scheduleCloudSync(true);
+    return restored;
+  }
+
+  function purgeTrashEntriesPermanently(trashKeys) {
+    if (!Array.isArray(trashKeys) || trashKeys.length === 0) return 0;
+    const keySet = new Set(trashKeys);
+    const nowMs = Date.now();
+    let purged = 0;
+    trashItems = trashItems.filter((entry) => {
+      if (entry && keySet.has(entry.trashKey)) {
+        purgedTrashIds[entry.trashKey] = nowMs;
+        purged += 1;
+        return false;
+      }
+      return true;
+    });
+    if (purged === 0) return 0;
+    saveJSON(STORAGE_KEYS.TRASH, trashItems);
+    saveJSON(STORAGE_KEYS.PURGED_TRASH, purgedTrashIds);
+    updateTrashBadges();
+    renderTrashList();
+    scheduleCloudSync(true);
+    return purged;
+  }
+
+  function formatTrashRemaining(trashedAt) {
+    const leftMs = Math.max(0, TRASH_TTL_MS - (Date.now() - (Number(trashedAt) || Date.now())));
+    const dayMs = 24 * 60 * 60 * 1000;
+    if (leftMs > dayMs) return `剩余 ${Math.ceil(leftMs / dayMs)} 天`;
+    const hours = Math.max(1, Math.ceil(leftMs / (60 * 60 * 1000)));
+    return `剩余 ${hours} 小时`;
+  }
+
+  function renderTrashList() {
+    if (!trashListEl) return;
+    purgeExpiredTrash();
+    updateTrashBadges();
+    trashListEl.innerHTML = '';
+
+    if (trashItems.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'trash-card';
+      empty.innerHTML = `<div class="trash-body" style="opacity:0.56; text-align:center; padding:12px 0;">垃圾站是空的。删除或归档移除的记录会在这里安心保存 7 天。</div>`;
+      trashListEl.appendChild(empty);
+      return;
+    }
+
+    for (const entry of trashItems) {
+      const face = FACES[entry.faceId] || FACES.zhen;
+      const catLabel = getCategoryDisplayName(entry.faceId, entry.category);
+      const origDate = getItemDisplayDate(entry.item);
+      const li = document.createElement('li');
+      li.className = 'trash-card';
+      li.innerHTML = `
+        <div class="trash-card-top">
+          <div class="trash-tags">
+            <span class="trash-tag">${escapeHTML(face.name)}</span>
+            <span class="trash-tag cat">${escapeHTML(catLabel)}</span>
+            ${entry.category === 'tasks' && entry.item.level ? `<span class="trash-tag">L${escapeHTML(String(entry.item.level))}</span>` : ''}
+          </div>
+          <span class="trash-ttl">${escapeHTML(formatTrashRemaining(entry.trashedAt))}</span>
+        </div>
+        <div class="trash-body">${escapeHTML(String(entry.item.text || ''))}</div>
+        <div class="trash-card-foot">
+          <span class="trash-orig-date">${escapeHTML(origDate)}</span>
+          <div class="trash-card-btns">
+            <button type="button" class="card-action-btn trash-purge-btn">彻底删除</button>
+            <button type="button" class="trash-restore-btn">恢复</button>
+          </div>
+        </div>
+      `;
+      li.querySelector('.trash-restore-btn').addEventListener('click', () => {
+        restoreTrashEntries([entry.trashKey]);
+        showToast('已恢复记录并自动同步');
+      });
+      li.querySelector('.trash-purge-btn').addEventListener('click', () => {
+        purgeTrashEntriesPermanently([entry.trashKey]);
+        showToast('已彻底删除该条记录');
+      });
+      trashListEl.appendChild(li);
+    }
+  }
+
+  function switchArchiveTab(tabName) {
+    const isTrash = tabName === 'trash';
+    if (tabBtnExport) {
+      tabBtnExport.classList.toggle('active', !isTrash);
+      tabBtnExport.setAttribute('aria-selected', String(!isTrash));
+    }
+    if (tabBtnTrash) {
+      tabBtnTrash.classList.toggle('active', isTrash);
+      tabBtnTrash.setAttribute('aria-selected', String(isTrash));
+    }
+    if (archiveTabExport) archiveTabExport.classList.toggle('hidden', isTrash);
+    if (archiveTabTrash) archiveTabTrash.classList.toggle('hidden', !isTrash);
+    if (isTrash) {
+      renderTrashList();
+    } else {
+      updateExportMatchSummary();
+    }
+  }
+
+  function toISODateInput(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function applyExportRangePreset(preset) {
+    if (!exportDateStart || !exportDateEnd) return;
+    const now = new Date();
+    if (preset === 'all') {
+      exportDateStart.value = '';
+      exportDateEnd.value = '';
+    } else if (preset === '7d') {
+      const start = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+      exportDateStart.value = toISODateInput(start);
+      exportDateEnd.value = toISODateInput(now);
+    } else if (preset === '30d') {
+      const start = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000);
+      exportDateStart.value = toISODateInput(start);
+      exportDateEnd.value = toISODateInput(now);
+    } else if (preset === 'month') {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      exportDateStart.value = toISODateInput(start);
+      exportDateEnd.value = toISODateInput(now);
+    }
+    if (exportRangePresets) {
+      exportRangePresets.querySelectorAll('.chip-btn').forEach((b) => {
+        b.classList.toggle('selected', b.dataset.range === preset);
+      });
+    }
+    updateExportMatchSummary();
+  }
+
+  function getItemTimestampMs(item) {
+    const idNum = Number(item && item.id);
+    if (Number.isFinite(idNum) && idNum > 1000000000000) return idNum;
+    const updNum = Number(item && item.updatedAt);
+    if (Number.isFinite(updNum) && updNum > 1000000000000) return updNum;
+    return 0;
+  }
+
+  function getSelectedExportFilter() {
+    const faces = exportFaceChecks
+      ? Array.from(exportFaceChecks.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+      : [...ALL_FACES];
+    const cats = exportCatChecks
+      ? Array.from(exportCatChecks.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+      : ['tasks', 'stand', 'boundary', 'insights'];
+    const startVal = exportDateStart ? exportDateStart.value : '';
+    const endVal = exportDateEnd ? exportDateEnd.value : '';
+
+    let startMs = 0;
+    let endMs = Infinity;
+    if (startVal) {
+      const [y, m, d] = startVal.split('-').map(Number);
+      startMs = new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+    }
+    if (endVal) {
+      const [y, m, d] = endVal.split('-').map(Number);
+      endMs = new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+    }
+
+    const rangeLabel = startVal || endVal
+      ? `${startVal ? startVal.replace(/-/g, '/') : '最初'} — ${endVal ? endVal.replace(/-/g, '/') : '至今'}`
+      : '全部时间';
+
+    return { faces, cats, startMs, endMs, rangeLabel };
+  }
+
+  function collectFilteredExportData() {
+    const filter = getSelectedExportFilter();
+    const orderedFaces = [...getOrderedScheduleFaces(), 'tetra'].filter((id) => filter.faces.includes(id));
+    const chapters = [];
+    const flatEntries = [];
+    let completedTasks = 0;
+    let totalTasks = 0;
+    let totalReflections = 0;
+
+    for (const faceId of orderedFaces) {
+      const face = FACES[faceId];
+      const sections = [];
+      let chapterCount = 0;
+
+      for (const cat of ['tasks', 'stand', 'boundary', 'insights']) {
+        if (!filter.cats.includes(cat)) continue;
+        const meta = CATEGORY_META[cat];
+        const rawList = Array.isArray(meta.getStore()[faceId]) ? meta.getStore()[faceId] : [];
+        const matched = rawList.filter((item) => {
+          const ts = getItemTimestampMs(item);
+          if (!ts) return !filter.startMs && !Number.isFinite(filter.endMs);
+          return ts >= filter.startMs && ts <= filter.endMs;
+        });
+        if (!matched.length) continue;
+
+        chapterCount += matched.length;
+        for (const item of matched) {
+          flatEntries.push({ faceId, category: cat, item });
+          if (cat === 'tasks') {
+            totalTasks += 1;
+            if (item.done) completedTasks += 1;
+          } else {
+            totalReflections += 1;
+          }
+        }
+        sections.push({
+          category: cat,
+          title: getCategoryDisplayName(faceId, cat),
+          items: matched,
+        });
+      }
+
+      if (sections.length) {
+        chapters.push({ faceId, face, count: chapterCount, sections });
+      }
+    }
+
+    return {
+      filter,
+      chapters,
+      flatEntries,
+      stats: {
+        total: flatEntries.length,
+        totalTasks,
+        completedTasks,
+        totalReflections,
+        chapterCount: chapters.length,
+      },
+    };
+  }
+
+  function updateExportMatchSummary() {
+    if (!exportMatchSummary) return;
+    const data = collectFilteredExportData();
+    exportMatchSummary.textContent = `当前筛选命中 ${data.stats.total} 条记录（覆盖 ${data.stats.chapterCount} 个维度）`;
+  }
+
+  function buildReportHTML(exportData) {
+    const { filter, chapters, stats } = exportData;
+    const nowStr = formatFullDateTime(Date.now());
+    const cnNums = ['一', '二', '三', '四', '五'];
+
+    const chaptersHTML = chapters.map((ch, idx) => {
+      const numLabel = cnNums[idx] || String(idx + 1);
+      const sectionsHTML = ch.sections.map((sec) => {
+        const cardsHTML = sec.items.map((item) => {
+          const dt = getItemDisplayDate(item);
+          if (sec.category === 'tasks') {
+            return `
+              <div class="rpt-item-card">
+                <div class="rpt-item-top">
+                  <div class="rpt-item-badges">
+                    <span class="rpt-pill">Level ${escapeHTML(String(item.level || '3'))}</span>
+                    <span class="rpt-pill ${item.done ? 'done' : ''}">${item.done ? '已完成' : '进行中'}</span>
+                  </div>
+                  <span>${escapeHTML(dt)}</span>
+                </div>
+                <div class="rpt-item-body">${escapeHTML(String(item.text || ''))}</div>
+              </div>
+            `;
+          }
+          return `
+            <div class="rpt-item-card is-quote">
+              <div class="rpt-item-top">
+                <div class="rpt-item-badges">
+                  <span class="rpt-pill">${escapeHTML(sec.title)}</span>
+                  ${item.duration ? `<span class="rpt-pill done">训练 ${escapeHTML(item.duration)}</span>` : ''}
+                </div>
+                <span>${escapeHTML(dt)}</span>
+              </div>
+              <div class="rpt-item-body">${escapeHTML(String(item.text || ''))}</div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="rpt-section">
+            <div class="rpt-section-title">${escapeHTML(sec.title)}（${sec.items.length} 条）</div>
+            <div class="rpt-card-list">${cardsHTML}</div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <section class="rpt-chapter">
+          <div class="rpt-chapter-head">
+            <div class="rpt-chapter-title">${numLabel}、${escapeHTML(ch.face.name)}</div>
+            <div class="rpt-chapter-count">${ch.count} 条记录</div>
+          </div>
+          ${sectionsHTML}
+        </section>
+      `;
+    }).join('');
+
+    return `
+      <header class="rpt-cover">
+        <div class="rpt-cover-top">
+          <div class="rpt-brand">
+            <div class="rpt-logo-badge">
+              <svg viewBox="15 16 70 70" fill="none">
+                <path d="M 47.37 29.96 L 61.18 74.84 A 3.40 3.40 0 0 1 57.41 79.20 L 24.98 74.19 A 3.40 3.40 0 0 1 22.42 69.39 L 41.04 29.52 A 3.40 3.40 0 0 1 47.37 29.96 Z" fill="#FFFFFF" />
+                <path d="M 56.22 26.77 L 78.05 43.18 A 3.20 3.20 0 0 1 78.98 47.18 L 68.56 67.86 A 3.20 3.20 0 0 1 62.65 67.36 L 51.24 30.27 A 3.20 3.20 0 0 1 56.22 26.77 Z" fill="#FAF6EF" />
+              </svg>
+            </div>
+            <div>
+              <div class="rpt-title">四面体 · 阶段探索汇报</div>
+              <div class="rpt-subtitle">观真得智 · 信美得勇 · 化善得仁 · 恒酣得净</div>
+            </div>
+          </div>
+        </div>
+        <div class="rpt-meta-strip">
+          <span>汇报周期：${escapeHTML(filter.rangeLabel)}</span>
+          <span>生成时间：${escapeHTML(nowStr)}</span>
+        </div>
+        <div class="rpt-kpi-grid">
+          <div class="rpt-kpi-card">
+            <div class="rpt-kpi-num">${stats.total}</div>
+            <div class="rpt-kpi-label">总记录条数</div>
+          </div>
+          <div class="rpt-kpi-card">
+            <div class="rpt-kpi-num">${stats.completedTasks}/${stats.totalTasks}</div>
+            <div class="rpt-kpi-label">空间已完成</div>
+          </div>
+          <div class="rpt-kpi-card">
+            <div class="rpt-kpi-num">${stats.totalReflections}</div>
+            <div class="rpt-kpi-label">心法与所得</div>
+          </div>
+        </div>
+      </header>
+      ${chaptersHTML}
+      <footer class="rpt-footer">四面体 · 元容器 阶段探索档案 · 共 ${stats.total} 条记录</footer>
+    `;
+  }
+
+  function buildReportPlainText(exportData) {
+    const { filter, chapters, stats } = exportData;
+    const lines = [
+      '# 四面体 · 阶段空间探索汇报',
+      `汇报周期：${filter.rangeLabel}`,
+      `生成时间：${formatFullDateTime(Date.now())}`,
+      `总计：${stats.total} 条（空间任务 ${stats.completedTasks}/${stats.totalTasks} 已完成，心法/边界/所得 ${stats.totalReflections} 条）`,
+      '',
+    ];
+    for (const ch of chapters) {
+      lines.push(`## ${ch.face.name}（${ch.count} 条）`);
+      lines.push('');
+      for (const sec of ch.sections) {
+        lines.push(`### ${sec.title}`);
+        for (const item of sec.items) {
+          const dt = getItemDisplayDate(item);
+          if (sec.category === 'tasks') {
+            lines.push(`- [${dt}] Level ${item.level} (${item.done ? '已完成' : '进行中'})`);
+          } else {
+            const dur = item.duration ? ` · 训练 ${item.duration}` : '';
+            lines.push(`- [${dt}${dur}]`);
+          }
+          for (const bl of String(item.text || '').split('\n')) lines.push(`  ${bl}`);
+        }
+        lines.push('');
+      }
+    }
+    return lines.join('\n');
+  }
+
+  async function copyTextSafe(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function openArchiveModal(initialTab = 'export') {
+    closeSheet(settingsModal);
+    switchArchiveTab(initialTab);
+    updateTrashBadges();
+    updateExportMatchSummary();
+    openSheet(archiveModal);
+  }
+
+  if (btnOpenExport) btnOpenExport.addEventListener('click', () => openArchiveModal('export'));
+  if (btnOpenTrash) btnOpenTrash.addEventListener('click', () => openArchiveModal('trash'));
+  if (tabBtnExport) tabBtnExport.addEventListener('click', () => switchArchiveTab('export'));
+  if (tabBtnTrash) tabBtnTrash.addEventListener('click', () => switchArchiveTab('trash'));
+
+  if (btnToggleAllFaces && exportFaceChecks) {
+    btnToggleAllFaces.addEventListener('click', () => {
+      const boxes = Array.from(exportFaceChecks.querySelectorAll('input[type="checkbox"]'));
+      const allChecked = boxes.every((b) => b.checked);
+      boxes.forEach((b) => { b.checked = !allChecked; });
+      updateExportMatchSummary();
+    });
+  }
+
+  [exportFaceChecks, exportCatChecks].forEach((container) => {
+    if (container) container.addEventListener('change', updateExportMatchSummary);
   });
+
+  if (exportRangePresets) {
+    exportRangePresets.addEventListener('click', (e) => {
+      const btn = e.target.closest('.chip-btn');
+      if (!btn) return;
+      applyExportRangePreset(btn.dataset.range);
+    });
+  }
+
+  [exportDateStart, exportDateEnd].forEach((inp) => {
+    if (!inp) return;
+    inp.addEventListener('change', () => {
+      if (exportRangePresets) {
+        exportRangePresets.querySelectorAll('.chip-btn').forEach((b) => b.classList.remove('selected'));
+      }
+      updateExportMatchSummary();
+    });
+  });
+
+  if (btnGenerateReport) {
+    btnGenerateReport.addEventListener('click', () => {
+      const data = collectFilteredExportData();
+      if (data.stats.total === 0) {
+        showToast('当前勾选的目录和时间段内没有记录');
+        return;
+      }
+      lastPreparedExport = {
+        data,
+        wantBatchTrash: !!(exportTrashAfter && exportTrashAfter.checked),
+        trashedDone: false,
+      };
+      const html = buildReportHTML(data);
+      if (reportPreviewDoc) reportPreviewDoc.innerHTML = html;
+      if (printReportRoot) printReportRoot.innerHTML = `<article class="tetra-report-doc">${html}</article>`;
+
+      if (reportPostTrashBanner) {
+        if (lastPreparedExport.wantBatchTrash) {
+          reportPostTrashBanner.classList.remove('hidden');
+          if (reportPostTrashText) {
+            reportPostTrashText.textContent = `存好 PDF 后，点右侧即可将这 ${data.stats.total} 条批量移入垃圾站（保留 7 天）`;
+          }
+          if (btnConfirmBatchTrash) {
+            btnConfirmBatchTrash.disabled = false;
+            btnConfirmBatchTrash.textContent = `移入垃圾站 (${data.stats.total})`;
+          }
+        } else {
+          reportPostTrashBanner.classList.add('hidden');
+        }
+      }
+
+      closeSheet(archiveModal);
+      if (reportPreviewOverlay) {
+        reportPreviewOverlay.classList.remove('hidden');
+        reportPreviewOverlay.setAttribute('aria-hidden', 'false');
+      }
+    });
+  }
+
+  if (btnCloseReport) {
+    btnCloseReport.addEventListener('click', () => {
+      if (reportPreviewOverlay) {
+        reportPreviewOverlay.classList.add('hidden');
+        reportPreviewOverlay.setAttribute('aria-hidden', 'true');
+      }
+    });
+  }
+
+  if (btnCopyReportText) {
+    btnCopyReportText.addEventListener('click', async () => {
+      if (!lastPreparedExport) return;
+      const ok = await copyTextSafe(buildReportPlainText(lastPreparedExport.data));
+      showToast(ok ? '已复制本份汇报全文' : '复制失败，请使用「存为 PDF / 打印」');
+    });
+  }
+
+  if (btnPrintReportPdf) {
+    btnPrintReportPdf.addEventListener('click', () => {
+      if (!lastPreparedExport) return;
+      const prevTitle = document.title;
+      const d = new Date();
+      document.title = `四面体探索汇报_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      window.print();
+      setTimeout(() => { document.title = prevTitle; }, 600);
+    });
+  }
+
+  if (btnConfirmBatchTrash) {
+    btnConfirmBatchTrash.addEventListener('click', () => {
+      if (!lastPreparedExport || lastPreparedExport.trashedDone) return;
+      const count = moveEntriesToTrash(lastPreparedExport.data.flatEntries);
+      lastPreparedExport.trashedDone = true;
+      btnConfirmBatchTrash.disabled = true;
+      btnConfirmBatchTrash.textContent = '已移入垃圾站';
+      if (reportPostTrashText) {
+        reportPostTrashText.textContent = `已将 ${count} 条记录移入垃圾站，7 天内随时可在「设置 → 垃圾站」恢复`;
+      }
+      showToast(`已将 ${count} 条记录批量移入垃圾站（保留 7 天）`);
+    });
+  }
+
+  if (btnTrashRestoreAll) {
+    btnTrashRestoreAll.addEventListener('click', () => {
+      if (trashItems.length === 0) {
+        showToast('垃圾站里暂无可恢复的记录');
+        return;
+      }
+      const count = restoreTrashEntries(trashItems.map((e) => e.trashKey));
+      showToast(`已全部恢复 ${count} 条记录`);
+    });
+  }
+
+  if (btnTrashEmptyAll) {
+    btnTrashEmptyAll.addEventListener('click', () => {
+      if (trashItems.length === 0) {
+        showToast('垃圾站已经是空的');
+        return;
+      }
+      if (!emptyTrashConfirmArmed) {
+        emptyTrashConfirmArmed = true;
+        btnTrashEmptyAll.classList.add('is-confirming');
+        btnTrashEmptyAll.textContent = '再点确认彻底清空';
+        clearTimeout(emptyTrashConfirmTimer);
+        emptyTrashConfirmTimer = setTimeout(() => {
+          emptyTrashConfirmArmed = false;
+          btnTrashEmptyAll.classList.remove('is-confirming');
+          btnTrashEmptyAll.textContent = '清空垃圾站';
+        }, 5000);
+        return;
+      }
+      clearTimeout(emptyTrashConfirmTimer);
+      emptyTrashConfirmArmed = false;
+      btnTrashEmptyAll.classList.remove('is-confirming');
+      btnTrashEmptyAll.textContent = '清空垃圾站';
+      const count = purgeTrashEntriesPermanently(trashItems.map((e) => e.trashKey));
+      showToast(`已彻底清空 ${count} 条垃圾站记录`);
+    });
+  }
+
+  targetHoursInput.addEventListener('change', persistSettingsFromModal);
 
   settingsForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1999,8 +2765,38 @@
     return JSON.stringify(out);
   }
 
+  function mergeTrashLists(listA, listB, mergedPurged) {
+    const nowMs = Date.now();
+    const byKey = new Map();
+    const ingest = (list) => {
+      if (!Array.isArray(list)) return;
+      for (const entry of list) {
+        if (!entry || typeof entry !== 'object' || !entry.item || entry.id === undefined || entry.id === null) continue;
+        const trashKey = entry.trashKey || `${entry.category || 'tasks'}:${entry.faceId || 'zhen'}:${entry.id}:${entry.trashedAt || 0}`;
+        const prev = byKey.get(trashKey);
+        if (!prev || (Number(entry.trashedAt) || 0) >= (Number(prev.trashedAt) || 0)) {
+          byKey.set(trashKey, { ...entry, trashKey });
+        }
+      }
+    };
+    ingest(listA);
+    ingest(listB);
+
+    const out = [];
+    for (const [trashKey, entry] of byKey.entries()) {
+      const trashedAt = Number(entry.trashedAt) || 0;
+      const purgedAt = Number(mergedPurged && mergedPurged[trashKey]) || 0;
+      if (purgedAt > 0 && purgedAt >= trashedAt) continue;
+      if (trashedAt > 0 && nowMs - trashedAt >= TRASH_TTL_MS) continue;
+      out.push(entry);
+    }
+    out.sort((a, b) => (Number(b.trashedAt) || 0) - (Number(a.trashedAt) || 0));
+    return out;
+  }
+
   function buildSyncPayload(explicitUserAction = false) {
     ensureCycleFresh();
+    purgeExpiredTrash();
     const now = Date.now();
     const activeMins = getEffectiveMinutes(currentFaceId);
     accumStore.minutes[currentFaceId] = activeMins;
@@ -2016,6 +2812,8 @@
       boundaryNotesByFace,
       standNotesByFace,
       deletedIds,
+      trashItems,
+      purgedTrashIds,
       accumStore,
       session: {
         activeFaceId: currentFaceId,
@@ -2087,39 +2885,55 @@
     const remoteTs = Number(remote.updatedAt) || 0;
     const isRemoteNewer = remoteTs > (syncMeta.updatedAt || 0);
 
-    // 1. Always merge deleted tombstones & all 4 content collections non-destructively!
+    // 1. Always merge deleted tombstones, 7-day trash & all 4 content collections non-destructively!
     const mergedDeleted = mergeDeletedIdMaps(deletedIds, remote.deletedIds);
+    const mergedPurgedTrash = mergeDeletedIdMaps(purgedTrashIds, remote.purgedTrashIds);
     const mergedTasks = mergeFaceCollections(tasksByFace, remote.tasksByFace, mergedDeleted);
     const mergedInsights = mergeFaceCollections(insightsByFace, remote.insightsByFace, mergedDeleted);
     const mergedBoundary = mergeFaceCollections(boundaryNotesByFace, remote.boundaryNotesByFace, mergedDeleted);
     const mergedStand = mergeFaceCollections(standNotesByFace, remote.standNotesByFace, mergedDeleted);
+    const mergedTrash = mergeTrashLists(trashItems, remote.trashItems, mergedPurgedTrash);
+
+    const trashFp = (arr) => JSON.stringify((Array.isArray(arr) ? arr : []).map((e) => e && e.trashKey));
 
     const localContentChanged =
       collectionFingerprint(mergedTasks) !== collectionFingerprint(tasksByFace) ||
       collectionFingerprint(mergedInsights) !== collectionFingerprint(insightsByFace) ||
       collectionFingerprint(mergedBoundary) !== collectionFingerprint(boundaryNotesByFace) ||
       collectionFingerprint(mergedStand) !== collectionFingerprint(standNotesByFace) ||
-      JSON.stringify(mergedDeleted) !== JSON.stringify(deletedIds);
+      trashFp(mergedTrash) !== trashFp(trashItems) ||
+      JSON.stringify(mergedDeleted) !== JSON.stringify(deletedIds) ||
+      JSON.stringify(mergedPurgedTrash) !== JSON.stringify(purgedTrashIds);
 
     const remoteMissingLocalContent =
       collectionFingerprint(mergedTasks) !== collectionFingerprint(remote.tasksByFace) ||
       collectionFingerprint(mergedInsights) !== collectionFingerprint(remote.insightsByFace) ||
       collectionFingerprint(mergedBoundary) !== collectionFingerprint(remote.boundaryNotesByFace) ||
-      collectionFingerprint(mergedStand) !== collectionFingerprint(remote.standNotesByFace);
+      collectionFingerprint(mergedStand) !== collectionFingerprint(remote.standNotesByFace) ||
+      trashFp(mergedTrash) !== trashFp(remote.trashItems);
 
     deletedIds = mergedDeleted;
+    purgedTrashIds = mergedPurgedTrash;
     tasksByFace = mergedTasks;
     insightsByFace = mergedInsights;
     boundaryNotesByFace = mergedBoundary;
     standNotesByFace = mergedStand;
+    trashItems = mergedTrash;
 
     if (localContentChanged) {
       saveJSON(STORAGE_KEYS.DELETED_IDS, deletedIds);
+      saveJSON(STORAGE_KEYS.PURGED_TRASH, purgedTrashIds);
+      saveJSON(STORAGE_KEYS.TRASH, trashItems);
       saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
       saveJSON(STORAGE_KEYS.INSIGHTS, insightsByFace);
       saveJSON(STORAGE_KEYS.BOUNDARY_NOTES, boundaryNotesByFace);
       saveJSON(STORAGE_KEYS.STAND_NOTES, standNotesByFace);
       recordLocalBackupSnapshot();
+      updateTrashBadges();
+      if (archiveModal && !archiveModal.classList.contains('hidden')) {
+        renderTrashList();
+        updateExportMatchSummary();
+      }
     }
 
     if (remote.overviewsByFace && typeof remote.overviewsByFace === 'object' && isRemoteNewer) {
@@ -2437,15 +3251,78 @@
   resizeCanvases();
   setTimeout(resizeCanvases, 160);
 
-  // iOS Safari / Standalone PWA keyboard viewport sync: prevents IME candidate bar / layout freeze
+  // iOS Safari / Standalone PWA keyboard viewport sync & auto-scroll focused editor to upper viewport
+  let keyboardReleaseTimer = null;
+
+  function isTextEditableElement(el) {
+    if (!el) return false;
+    if (el.tagName === 'TEXTAREA') return true;
+    if (el.tagName === 'INPUT') {
+      const t = (el.type || 'text').toLowerCase();
+      return t === 'text' || t === 'search' || t === 'email' || t === 'url' || t === 'number';
+    }
+    return false;
+  }
+
+  function clearKeyboardEditingClasses() {
+    document.querySelectorAll('.is-keyboard-editing').forEach((sc) => {
+      if (!sc.querySelector('.inline-edit-box')) {
+        sc.classList.remove('is-keyboard-editing');
+      }
+    });
+  }
+
+  function scrollEditorAnchorOnce(el, smooth = true) {
+    if (!el || !document.body.contains(el)) return;
+    const scroller = el.closest('.face-scroll-view, .dawn-result-scroll, .sheet-panel');
+    if (!scroller) return;
+    clearTimeout(keyboardReleaseTimer);
+    scroller.classList.add('is-keyboard-editing');
+
+    const anchor =
+      el.closest('.published-card, .dawn-history-card, .inline-edit-box, .task-compose-form, .dawn-insight-form, .lotus-field') ||
+      el;
+    const scRect = scroller.getBoundingClientRect();
+    const anRect = anchor.getBoundingClientRect();
+    const topClearance = scroller.classList.contains('sheet-panel') ? 54 : 108;
+    const targetTop = Math.max(0, scroller.scrollTop + (anRect.top - scRect.top) - topClearance);
+    scroller.scrollTo({ top: targetTop, behavior: smooth ? 'smooth' : 'auto' });
+  }
+
+  function bringEditableToTop(el) {
+    if (!isTextEditableElement(el)) return;
+    scrollEditorAnchorOnce(el, true);
+    setTimeout(() => {
+      if (document.activeElement === el) scrollEditorAnchorOnce(el, true);
+    }, 150);
+    setTimeout(() => {
+      if (document.activeElement === el) scrollEditorAnchorOnce(el, true);
+    }, 360);
+  }
+
+  phoneShell.addEventListener('focusin', (e) => {
+    if (isTextEditableElement(e.target)) {
+      bringEditableToTop(e.target);
+    }
+  });
+
+  phoneShell.addEventListener('focusout', () => {
+    clearTimeout(keyboardReleaseTimer);
+    keyboardReleaseTimer = setTimeout(() => {
+      if (!isTextEditableElement(document.activeElement)) {
+        clearKeyboardEditingClasses();
+      }
+    }, 240);
+  });
+
   if (window.visualViewport) {
     const syncVisualViewport = () => {
-      if (window.innerWidth <= 480 || window.matchMedia('(display-mode: standalone)').matches) {
-        const active = document.activeElement;
-        const isTyping = active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT');
-        if (isTyping) {
+      const active = document.activeElement;
+      if (isTextEditableElement(active)) {
+        if (window.innerWidth <= 480 || window.matchMedia('(display-mode: standalone)').matches) {
           window.scrollTo(0, 0);
         }
+        scrollEditorAnchorOnce(active, true);
       }
     };
     window.visualViewport.addEventListener('resize', syncVisualViewport);

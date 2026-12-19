@@ -8,6 +8,7 @@
 
 const ALL_FACES = ['zhen', 'mei', 'shan', 'han', 'tetra'];
 const MAX_HISTORY_SNAPSHOTS = 50;
+const TRASH_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days retention
 
 function sanitizeRoom(raw) {
   const cleaned = String(raw || 'default')
@@ -200,13 +201,44 @@ function contentFingerprint(state) {
   return JSON.stringify(summary);
 }
 
+function mergeTrashItems(listA, listB, purgedTrashIds, nowMs) {
+  const byKey = new Map();
+  const ingest = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const entry of list) {
+      if (!entry || typeof entry !== 'object' || !entry.item || entry.id === undefined || entry.id === null) continue;
+      const trashKey = entry.trashKey || `${entry.category || 'tasks'}:${entry.faceId || 'zhen'}:${entry.id}:${entry.trashedAt || 0}`;
+      const prev = byKey.get(trashKey);
+      if (!prev || (Number(entry.trashedAt) || 0) >= (Number(prev.trashedAt) || 0)) {
+        byKey.set(trashKey, { ...entry, trashKey });
+      }
+    }
+  };
+  ingest(listA);
+  ingest(listB);
+
+  const merged = [];
+  for (const [trashKey, entry] of byKey.entries()) {
+    const trashedAt = Number(entry.trashedAt) || 0;
+    const purgedAt = Number(purgedTrashIds && purgedTrashIds[trashKey]) || 0;
+    if (purgedAt > 0 && purgedAt >= trashedAt) continue;
+    if (trashedAt > 0 && nowMs - trashedAt >= TRASH_TTL_MS) continue;
+    merged.push(entry);
+  }
+  merged.sort((a, b) => (Number(b.trashedAt) || 0) - (Number(a.trashedAt) || 0));
+  return merged;
+}
+
 function mergeStates(existing, incoming) {
   const now = Date.now();
   if (!existing || typeof existing !== 'object') {
     const deletedIds = mergeDeletedIds({}, incoming.deletedIds);
+    const purgedTrashIds = mergeDeletedIds({}, incoming.purgedTrashIds);
     return {
       ...incoming,
       deletedIds,
+      purgedTrashIds,
+      trashItems: mergeTrashItems([], incoming.trashItems, purgedTrashIds, now),
       tasksByFace: mergeFaceCollection({}, incoming.tasksByFace, deletedIds),
       insightsByFace: mergeFaceCollection({}, incoming.insightsByFace, deletedIds),
       boundaryNotesByFace: mergeFaceCollection({}, incoming.boundaryNotesByFace, deletedIds),
@@ -220,12 +252,14 @@ function mergeStates(existing, incoming) {
   const incomingIsNewer = incomingTs >= existingTs;
 
   const deletedIds = mergeDeletedIds(existing.deletedIds, incoming.deletedIds);
+  const purgedTrashIds = mergeDeletedIds(existing.purgedTrashIds, incoming.purgedTrashIds);
 
   const tasksByFace = mergeFaceCollection(existing.tasksByFace, incoming.tasksByFace, deletedIds);
   const insightsByFace = mergeFaceCollection(existing.insightsByFace, incoming.insightsByFace, deletedIds);
   const boundaryNotesByFace = mergeFaceCollection(existing.boundaryNotesByFace, incoming.boundaryNotesByFace, deletedIds);
   const standNotesByFace = mergeFaceCollection(existing.standNotesByFace, incoming.standNotesByFace, deletedIds);
   const overviewsByFace = mergeOverviews(existing.overviewsByFace, incoming.overviewsByFace, incomingIsNewer);
+  const trashItems = mergeTrashItems(existing.trashItems, incoming.trashItems, purgedTrashIds, now);
 
   // Settings: only overwrite if incoming settings are explicitly newer
   const exSetTs = Number(existing.settingsUpdatedAt) || (existing.explicitUserAction ? existingTs : 0);
@@ -258,6 +292,8 @@ function mergeStates(existing, incoming) {
     boundaryNotesByFace,
     standNotesByFace,
     deletedIds,
+    trashItems,
+    purgedTrashIds,
     accumStore,
     session,
   };

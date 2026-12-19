@@ -13,7 +13,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=47" />
+  <link rel="stylesheet" href="style.css?v=51" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -167,6 +167,72 @@
             <span class="published-count" id="published-count">0 条</span>
           </div>
           <ul id="published-list" class="published-list"></ul>
+
+          <!-- Subtle scroll-down cue into Page 3: Equilateral Triangle Trinity (观真智 / 信美勇 / 化善仁 / 恒酣净) -->
+          <div class="trinity-scroll-cue-wrap">
+            <button type="button" id="btn-scroll-trinity" class="scroll-down-cue" aria-label="继续下滑查看三元等边三角形">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+          </div>
+        </section>
+
+        <!-- Page 3: Luminous White-Jade Three Hares Backdrop + Sacred Trinity (羊脂白玉光晕三兔共耳 · 神圣三元) -->
+        <section class="face-trinity-section" id="face-trinity-section">
+          <div class="trinity-header">
+            <h2 id="trinity-title">观 · 真 · 智</h2>
+            <p class="trinity-sub" id="trinity-sub">点击三元，进入对应心法、边界与所得记录</p>
+          </div>
+
+          <div class="trinity-stage" aria-label="白玉光晕三兔共耳与神圣三元">
+            <!-- Soft ambient white-jade aura behind the rotating medallion -->
+            <div class="trinity-ambient-halo" aria-hidden="true"></div>
+
+            <div class="trinity-rotor">
+              <!-- Subtle translucent mutton-fat white-jade Three Hares medallion (pure calm rotation, zero leg motion) -->
+              <img
+                src="icons/three-hares-jade.jpg?v=51"
+                class="trinity-jade-img"
+                alt=""
+                aria-hidden="true"
+                draggable="false"
+              />
+
+              <!-- 3 Prominent Sacred Borderless Songti Characters (co-orbiting softly, always upright, glowing with temple light) -->
+              <!-- Top (270 deg): 观 / 信 / 化 / 恒 (Standing / Practice) -->
+              <button type="button" id="trinity-node-stand" class="trinity-node node-stand" data-mode="stand">
+                <span class="trinity-node-upright">
+                  <span class="trinity-sacred-halo" aria-hidden="true"></span>
+                  <span class="trinity-node-char" id="trinity-char-stand">观</span>
+                </span>
+              </button>
+
+              <!-- Bottom-Right (30 deg): 真 / 美 / 善 / 酣 (Boundary / Model) -->
+              <button type="button" id="trinity-node-boundary" class="trinity-node node-boundary" data-mode="boundary">
+                <span class="trinity-node-upright">
+                  <span class="trinity-sacred-halo" aria-hidden="true"></span>
+                  <span class="trinity-node-char" id="trinity-char-boundary">真</span>
+                </span>
+              </button>
+
+              <!-- Bottom-Left (150 deg): 智 / 勇 / 仁 / 净 (Expected Result) -->
+              <button type="button" id="trinity-node-result" class="trinity-node node-result" data-mode="result">
+                <span class="trinity-node-upright">
+                  <span class="trinity-sacred-halo" aria-hidden="true"></span>
+                  <span class="trinity-node-char" id="trinity-char-result">智</span>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div class="trinity-counts-bar" aria-live="polite">
+            <span id="trinity-count-stand">观 · 0 条</span>
+            <span class="trinity-count-dot">·</span>
+            <span id="trinity-count-boundary">真 · 0 条</span>
+            <span class="trinity-count-dot">·</span>
+            <span id="trinity-count-result">智 · 0 条</span>
+          </div>
         </section>
       </div>
 
@@ -235,14 +301,15 @@
               <input id="target-hours-input" type="number" min="0.5" max="24" step="0.5" value="4" />
             </div>
 
-            <div class="settings-sync-row">
+            <div class="settings-archive-row">
               <div class="settings-sync-top">
-                <label for="sync-room-input">跨设备同步暗号（iPhone / Mac 一致即同步）</label>
-                <span id="sync-status-badge" class="sync-badge">本地模式</span>
+                <span class="archive-title">记录归档 · 汇报导出与垃圾站</span>
+                <span id="sync-status-badge" class="sync-badge">云端自动同步</span>
               </div>
-              <div class="settings-sync-controls">
-                <input id="sync-room-input" type="text" maxlength="40" placeholder="默认 default（可填字母数字，如 sz2026）" />
-                <button type="button" id="btn-force-push-sync" class="sync-push-btn" title="将当前设备的数据同步覆盖到云端">同步到云端</button>
+              <p class="archive-sub">所有文字永久顺续并自动跨设备同步；可随时按目录与时间段导出精美汇报 PDF，导出后再选择移入 7 天垃圾站</p>
+              <div class="archive-actions">
+                <button type="button" id="btn-open-export" class="primary-btn archive-primary-btn">导出汇报 PDF</button>
+                <button type="button" id="btn-open-trash" class="sync-push-btn">垃圾站 <span id="trash-count-pill">0</span></button>
               </div>
             </div>
 
@@ -366,6 +433,119 @@
         </div>
       </div>
 
+      <!-- ================= ARCHIVE EXPORT & 7-DAY TRASH MODAL ================= -->
+      <div id="archive-modal" class="sheet hidden" aria-hidden="true">
+        <div class="sheet-backdrop" data-close="archive-modal"></div>
+        <div class="sheet-panel archive-sheet-panel">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <div>
+              <h2>归档导出与垃圾站</h2>
+              <p class="sheet-sub">按目录与时间段生成汇报 PDF · 删掉的记录在垃圾站保留 7 天</p>
+            </div>
+            <button class="icon-close" data-close="archive-modal" aria-label="关闭">✕</button>
+          </div>
+
+          <div class="archive-tabs" role="tablist">
+            <button type="button" id="tab-btn-export" class="archive-tab-btn active" role="tab" aria-selected="true">导出汇报 PDF</button>
+            <button type="button" id="tab-btn-trash" class="archive-tab-btn" role="tab" aria-selected="false">
+              垃圾站 (<span id="trash-tab-count">0</span>)
+            </button>
+          </div>
+
+          <!-- Tab 1: Select Directories + Date Range + Export Report PDF -->
+          <div id="archive-tab-export" class="archive-tab-pane">
+            <div class="export-group">
+              <div class="export-group-head">
+                <span class="field-label">勾选要导出的维度目录</span>
+                <button type="button" id="btn-toggle-all-faces" class="export-mini-link">全选 / 取消</button>
+              </div>
+              <div id="export-face-checks" class="export-check-grid">
+                <label class="export-check-chip"><input type="checkbox" value="zhen" checked /><span>观真得智</span></label>
+                <label class="export-check-chip"><input type="checkbox" value="mei" checked /><span>信美得勇</span></label>
+                <label class="export-check-chip"><input type="checkbox" value="shan" checked /><span>化善得仁</span></label>
+                <label class="export-check-chip"><input type="checkbox" value="han" checked /><span>恒酣得净</span></label>
+                <label class="export-check-chip"><input type="checkbox" value="tetra" checked /><span>四面体 · 元规划</span></label>
+              </div>
+            </div>
+
+            <div class="export-group">
+              <div class="export-group-head">
+                <span class="field-label">勾选要导出的内容板块</span>
+              </div>
+              <div id="export-cat-checks" class="export-check-grid">
+                <label class="export-check-chip"><input type="checkbox" value="tasks" checked /><span>下一个要进入的空间</span></label>
+                <label class="export-check-chip"><input type="checkbox" value="stand" checked /><span>站位心法（观信化恒）</span></label>
+                <label class="export-check-chip"><input type="checkbox" value="boundary" checked /><span>边界模型（真美善酣）</span></label>
+                <label class="export-check-chip"><input type="checkbox" value="insights" checked /><span>所得交代（智勇仁净）</span></label>
+              </div>
+            </div>
+
+            <div class="export-group">
+              <div class="export-group-head">
+                <span class="field-label">选择导出时间段</span>
+              </div>
+              <div class="export-range-presets" id="export-range-presets">
+                <button type="button" class="chip-btn selected" data-range="all">全部时间</button>
+                <button type="button" class="chip-btn" data-range="7d">近 7 天</button>
+                <button type="button" class="chip-btn" data-range="30d">近 30 天</button>
+                <button type="button" class="chip-btn" data-range="month">本月</button>
+              </div>
+              <div class="export-date-row">
+                <input type="date" id="export-date-start" aria-label="开始日期" />
+                <span class="export-date-sep">至</span>
+                <input type="date" id="export-date-end" aria-label="结束日期" />
+              </div>
+            </div>
+
+            <label class="export-trash-toggle">
+              <input type="checkbox" id="export-trash-after" />
+              <span>导出后准备将本次选中的记录批量移入垃圾站（保留 7 天，随时可恢复）</span>
+            </label>
+
+            <div class="export-summary-bar">
+              <span id="export-match-summary">当前筛选命中 0 条记录</span>
+            </div>
+
+            <button type="button" id="btn-generate-report" class="primary-btn full-width">
+              预览并导出汇报 PDF
+            </button>
+          </div>
+
+          <!-- Tab 2: 7-Day Trash Bin (垃圾站) -->
+          <div id="archive-tab-trash" class="archive-tab-pane hidden">
+            <div class="trash-info-bar">
+              <span>已删除的记录会在垃圾站保留 <strong>7 天</strong>，到期自动彻底清除。</span>
+              <div class="trash-bulk-actions">
+                <button type="button" id="btn-trash-restore-all" class="sync-push-btn">全部恢复</button>
+                <button type="button" id="btn-trash-empty-all" class="sync-push-btn archive-danger-btn">清空垃圾站</button>
+              </div>
+            </div>
+            <ul id="trash-list" class="trash-list"></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= REPORT PREVIEW OVERLAY (汇报排版预览 & 一键导出 PDF) ================= -->
+      <div id="report-preview-overlay" class="report-preview-overlay hidden" aria-hidden="true">
+        <div class="report-preview-bar">
+          <button type="button" id="btn-close-report" class="report-bar-btn">← 返回</button>
+          <div class="report-bar-actions">
+            <button type="button" id="btn-copy-report-text" class="report-bar-btn">复制文本</button>
+            <button type="button" id="btn-print-report-pdf" class="report-bar-primary">存为 PDF / 打印</button>
+          </div>
+        </div>
+
+        <div id="report-post-trash-banner" class="report-post-trash-banner hidden">
+          <span id="report-post-trash-text">存好 PDF 后，可将本次导出的记录批量移入垃圾站（保留 7 天）</span>
+          <button type="button" id="btn-confirm-batch-trash" class="report-trash-confirm-btn">批量移入垃圾站</button>
+        </div>
+
+        <div class="report-preview-scroll">
+          <article id="report-preview-doc" class="tetra-report-doc"></article>
+        </div>
+      </div>
+
       <!-- Home Indicator (iPhone 17 frame) -->
       <div class="home-indicator" aria-hidden="true"></div>
 
@@ -389,6 +569,9 @@
     </main>
   </div>
 
-  <script src="app.js?v=47"></script>
+  <!-- Dedicated Print Root for clean A4 multi-page PDF export on Mac & iPhone -->
+  <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
+
+  <script src="app.js?v=51"></script>
 </body>
 </html>
