@@ -341,10 +341,12 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   background: #fcfaf4;
   color: var(--ink-dark);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.65;
   resize: none;
   outline: none;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .dawn-insight-form textarea:focus {
@@ -900,10 +902,12 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   background: #fcfaf4;
   color: var(--ink-dark);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.55;
   resize: none;
   outline: none;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .task-compose-form textarea:focus {

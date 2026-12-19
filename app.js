@@ -2045,6 +2045,20 @@
   window.addEventListener('resize', resizeCanvases);
   resizeCanvases();
 
+  // iOS Safari / Standalone PWA keyboard viewport sync: prevents IME candidate bar / layout freeze
+  if (window.visualViewport) {
+    const syncVisualViewport = () => {
+      if (window.innerWidth <= 480 || window.matchMedia('(display-mode: standalone)').matches) {
+        const active = document.activeElement;
+        const isTyping = active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT');
+        if (isTyping) {
+          window.scrollTo(0, 0);
+        }
+      }
+    };
+    window.visualViewport.addEventListener('resize', syncVisualViewport);
+  }
+
   // ================= POINTER INTERACTIONS =================
   // 1. Face Canvas: drag green sky-ground plane in 3D (yaw + vertical pitch);
   //    in 「四面体」 sub-view, 1-finger drag rotates & 2-finger pinch / trackpad pinch / wheel zooms the space;
