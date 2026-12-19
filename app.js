@@ -2803,16 +2803,22 @@
         traceRoundedTri(ctx, f.pts, 0.15);
         ctx.stroke();
 
-        // Sanctuary face character (真 / 美 / 善 / 酣)
-        ctx.globalAlpha = clamp(f.frontZ * 1.18, 0.2, 0.94);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const isHighlighted = updateSnapped && f.id === snappedFaceId;
-        ctx.font = `600 ${isHighlighted ? 34 : 28}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`;
-        ctx.fillStyle = '#4e3326';
-        ctx.shadowColor = 'rgba(255, 255, 255, 0.95)';
-        ctx.shadowBlur = 12;
-        ctx.fillText(face.boundary, cx, cy);
+        // Sanctuary face character (真 / 美 / 善 / 酣) — only show when face is clearly facing forward & clipped cleanly inside the rounded jade face
+        if (f.frontZ > 0.14) {
+          ctx.save();
+          traceRoundedTri(ctx, f.pts, 0.15);
+          ctx.clip();
+          ctx.globalAlpha = clamp((f.frontZ - 0.14) * 1.35, 0, 0.94);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const isHighlighted = updateSnapped && f.id === snappedFaceId;
+          ctx.font = `600 ${isHighlighted ? 34 : 28}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`;
+          ctx.fillStyle = '#4e3326';
+          ctx.shadowColor = 'rgba(255, 255, 255, 0.95)';
+          ctx.shadowBlur = 12;
+          ctx.fillText(face.boundary, cx, cy);
+          ctx.restore();
+        }
       } else {
         // Translucent back face softly visible through mutton-fat jade
         ctx.fillStyle = 'rgba(246, 245, 238, 0.3)';
