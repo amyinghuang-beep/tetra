@@ -491,11 +491,11 @@
   const lotusStepsChecklist = document.getElementById('lotus-steps-checklist');
   const alarmGoalDesc = document.getElementById('alarm-goal-desc');
   const toastEl = document.getElementById('toast');
-  const metaThemeColor = document.getElementById('meta-theme-color');
 
-  function syncThemeColor(color) {
-    if (metaThemeColor) metaThemeColor.setAttribute('content', color);
-  }
+  faceScrollView.addEventListener('scroll', () => {
+    const inBeigeZone = currentView === 'face' && currentFaceId !== 'tetra' && faceScrollView.scrollTop > height * 0.62;
+    document.body.classList.toggle('is-scrolled-beige', inBeigeZone);
+  }, { passive: true });
 
   // ================= TIME & 24H CYCLE LOGIC =================
   function ensureCycleFresh() {
@@ -1380,10 +1380,10 @@
     }
 
     faceScrollView.scrollTop = 0;
+    document.body.classList.remove('is-scrolled-beige');
     faceScrollView.classList.add('active');
     menuView.classList.remove('active');
     menuView.classList.remove('is-diving');
-    syncThemeColor(faceId === 'tetra' ? '#f8f1df' : '#3d6159');
     renderOverview();
     renderPublishedTasks();
     syncPauseUI();
@@ -1410,9 +1410,9 @@
     manualTargetFace = null;
 
     faceScrollView.classList.remove('active');
+    document.body.classList.remove('is-scrolled-beige');
     menuView.classList.remove('is-diving');
     menuView.classList.add('active');
-    syncThemeColor('#f8f1df');
     renderMenuDots();
     updateBars();
   }

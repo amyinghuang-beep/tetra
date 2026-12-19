@@ -1788,39 +1788,39 @@ input[type="number"] {
   transform: translate(-50%, 0);
 }
 
-.top-progressive-blur {
-  display: none;
-}
-
 /* Mobile full-screen mode (when opened directly on an iPhone / standalone Home Screen PWA) */
 @media (max-width: 480px), (display-mode: standalone) {
-  .top-progressive-blur {
-    display: block;
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: env(safe-area-inset-top, 54px);
-    z-index: 43;
-    pointer-events: none;
-    background: transparent;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.9) 55%, rgba(0, 0, 0, 0) 100%);
-    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.9) 55%, rgba(0, 0, 0, 0) 100%);
-  }
+  /* Match html/body/stage/shell CSS background to the exact top pixel of the active canvas
+     so iOS Safari's root background sampler NEVER paints a beige bar above the green sky! */
   html,
-  body {
-    background: #ead9b6;
+  body,
+  .stage,
+  .phone-shell {
+    background: #2c4841;
+    background-color: #2c4841;
     height: 100%;
     min-height: 100%;
+  }
+  body[data-view="menu"],
+  body[data-view="menu"] .stage,
+  body[data-view="menu"] .phone-shell,
+  body[data-face="tetra"],
+  body[data-face="tetra"] .stage,
+  body[data-face="tetra"] .phone-shell {
+    background: #f8f1df;
+    background-color: #f8f1df;
+  }
+  body.is-scrolled-beige,
+  body.is-scrolled-beige .stage,
+  body.is-scrolled-beige .phone-shell {
+    background: #ead9b6;
+    background-color: #ead9b6;
   }
   .stage {
     position: fixed;
     inset: 0;
     width: 100%;
     height: 100%;
-    background: #ead9b6;
   }
   .phone-shell {
     position: fixed;
@@ -1836,6 +1836,12 @@ input[type="number"] {
   .dynamic-island,
   .home-indicator {
     display: none;
+  }
+  /* Smooth progressive opacity fade at the top status bar when scrolling multi-line text (matches reference Notes app) */
+  body.is-scrolled-beige .face-scroll-view,
+  .dawn-result-scroll {
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.05) 0px, rgba(0, 0, 0, 0.28) 28px, rgba(0, 0, 0, 1) 66px);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.05) 0px, rgba(0, 0, 0, 0.28) 28px, rgba(0, 0, 0, 1) 66px);
   }
   .tetra-logo-btn {
     top: calc(env(safe-area-inset-top, 44px) + 12px);
