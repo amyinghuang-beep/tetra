@@ -1788,8 +1788,31 @@ input[type="number"] {
   transform: translate(-50%, 0);
 }
 
+.top-progressive-blur {
+  display: none;
+}
+
 /* Mobile full-screen mode (when opened directly on an iPhone / standalone Home Screen PWA) */
 @media (max-width: 480px), (display-mode: standalone) {
+  .top-progressive-blur {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(env(safe-area-inset-top, 44px) + 26px);
+    z-index: 43;
+    pointer-events: none;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    background: linear-gradient(to bottom, rgba(42, 68, 61, 0.16) 0%, rgba(42, 68, 61, 0) 100%);
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.85) 38%, rgba(0, 0, 0, 0.25) 72%, rgba(0, 0, 0, 0) 100%);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.85) 38%, rgba(0, 0, 0, 0.25) 72%, rgba(0, 0, 0, 0) 100%);
+  }
+  body[data-view="menu"] .top-progressive-blur,
+  body[data-face="tetra"] .top-progressive-blur {
+    background: linear-gradient(to bottom, rgba(248, 241, 223, 0.26) 0%, rgba(248, 241, 223, 0) 100%);
+  }
   html,
   body {
     background: #ead9b6;

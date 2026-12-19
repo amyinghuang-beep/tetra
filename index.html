@@ -14,13 +14,16 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=36" />
+  <link rel="stylesheet" href="style.css?v=37" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
     <main id="phone-shell" class="phone-shell" aria-label="iPhone 17 界面容器">
       <!-- Dynamic Island (visible on desktop iPhone 17 frame) -->
       <div class="dynamic-island" aria-hidden="true"></div>
+
+      <!-- Progressive Top Blur (iOS mobile/standalone feathered glass fade at status bar) -->
+      <div class="top-progressive-blur" aria-hidden="true"></div>
 
       <!-- ================= FACE / TIMER LONG-PAGE VIEW ================= -->
       <div id="face-scroll-view" class="face-scroll-view active">
@@ -390,6 +393,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=36"></script>
+  <script src="app.js?v=37"></script>
 </body>
 </html>
