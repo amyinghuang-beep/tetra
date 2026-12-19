@@ -14,7 +14,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=28" />
+  <link rel="stylesheet" href="style.css?v=31" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -63,6 +63,21 @@
 
           <!-- Bottom Interactive Progress Bar Row -->
           <footer class="face-footer">
+            <!-- Temporary Undo Pill: pops up for 6s after scrubbing the timeline to prevent accidental edits -->
+            <button
+              type="button"
+              id="btn-undo-time"
+              class="temp-undo-pill hidden"
+              title="撤回刚才的时间轴调整"
+              aria-label="撤回刚才的时间轴调整"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 14 4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+              </svg>
+              <span id="temp-undo-label">撤回刚才的调整</span>
+            </button>
+
             <div class="time-controls-row">
               <button
                 id="btn-toggle-pause"
@@ -103,18 +118,6 @@
                   </div>
                 </div>
               </div>
-
-              <button
-                id="btn-undo-time"
-                class="time-circle-btn undo-btn hidden"
-                title="撤回上一次时间修改"
-                aria-label="撤回上一次时间修改"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M9 14 4 9l5-5" />
-                  <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-                </svg>
-              </button>
             </div>
 
             <!-- Subtle scroll-down cue into the seamless beige task page -->
@@ -361,11 +364,26 @@
       <!-- Home Indicator (iPhone 17 frame) -->
       <div class="home-indicator" aria-hidden="true"></div>
 
+      <!-- Floating 3s Undo Pill for accidental 「标记完成 / 已完成」 taps -->
+      <button
+        type="button"
+        id="btn-task-undo"
+        class="floating-task-undo hidden"
+        title="撤回刚才的任务状态修改"
+        aria-label="撤回刚才的任务状态修改"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 14 4 9l5-5" />
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+        </svg>
+        <span id="task-undo-label">撤回刚才的状态修改</span>
+      </button>
+
       <!-- Toast inside phone shell -->
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </main>
   </div>
 
-  <script src="app.js?v=28"></script>
+  <script src="app.js?v=31"></script>
 </body>
 </html>

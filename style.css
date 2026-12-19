@@ -491,6 +491,83 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   z-index: 12;
 }
 
+.temp-undo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(78, 51, 38, 0.35);
+  background: rgba(252, 250, 244, 0.94);
+  color: var(--ink-dark);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(78, 51, 38, 0.14);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.22s ease, transform 0.22s ease, background 0.15s ease;
+}
+
+.temp-undo-pill.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.temp-undo-pill:hover {
+  background: var(--ink-dark);
+  color: #fcfaf4;
+  border-color: var(--ink-dark);
+}
+
+.temp-undo-pill svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.floating-task-undo {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translate(-50%, 10px);
+  z-index: 55;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(78, 51, 38, 0.35);
+  background: rgba(252, 250, 244, 0.96);
+  color: var(--ink-dark);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(78, 51, 38, 0.2);
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease, background 0.15s ease;
+}
+
+.floating-task-undo.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.floating-task-undo:hover {
+  background: var(--ink-dark);
+  color: #fcfaf4;
+  border-color: var(--ink-dark);
+}
+
+.floating-task-undo svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
 .time-controls-row {
   width: 100%;
   display: flex;

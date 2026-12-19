@@ -446,6 +446,9 @@
   const iconPause = document.getElementById('icon-pause');
   const iconPlay = document.getElementById('icon-play');
   const btnUndoTime = document.getElementById('btn-undo-time');
+  const tempUndoLabel = document.getElementById('temp-undo-label');
+  const btnTaskUndo = document.getElementById('btn-task-undo');
+  const taskUndoLabel = document.getElementById('task-undo-label');
 
   const tasksSectionTitle = document.getElementById('tasks-section-title');
   const levelSelector = document.getElementById('level-selector');
@@ -626,8 +629,6 @@
       isPaused && snappedFaceId === currentFaceId
     );
 
-    const hasUndo = timeUndoStack.some((item) => item.faceId === currentFaceId);
-    btnUndoTime.classList.toggle('hidden', !hasUndo);
     updateLiveTaskTimelines();
   }
 
@@ -656,11 +657,37 @@
   });
 
   const scrub = {
+    pointerDown: false,
     active: false,
+    startX: 0,
     startMins: 0,
     prevOverride: false,
     maxScaleMins: 240,
   };
+
+  let tempUndoTimer = null;
+
+  function showTempUndoButton(prevMins) {
+    if (!btnUndoTime) return;
+    if (tempUndoLabel) {
+      tempUndoLabel.textContent = `撤回至 ${formatCompactDuration(prevMins)}`;
+    }
+    btnUndoTime.classList.remove('hidden');
+    requestAnimationFrame(() => btnUndoTime.classList.add('show'));
+    clearTimeout(tempUndoTimer);
+    tempUndoTimer = setTimeout(hideTempUndoButton, 3000);
+  }
+
+  function hideTempUndoButton() {
+    if (!btnUndoTime) return;
+    clearTimeout(tempUndoTimer);
+    btnUndoTime.classList.remove('show');
+    setTimeout(() => {
+      if (!btnUndoTime.classList.contains('show')) {
+        btnUndoTime.classList.add('hidden');
+      }
+    }, 240);
+  }
 
   function scrubToClientX(clientX) {
     const rect = faceProgressFrame.getBoundingClientRect();
@@ -676,24 +703,32 @@
     const goalMin = targetHours * 60;
     const curMins = getEffectiveMinutes(currentFaceId);
 
-    scrub.active = true;
+    scrub.pointerDown = true;
+    scrub.active = false;
+    scrub.startX = e.clientX;
     scrub.startMins = curMins;
     scrub.prevOverride = !!accumStore.manualOverride[currentFaceId];
     scrub.maxScaleMins = curMins > goalMin ? curMins * 1.15 : goalMin;
 
-    faceProgressFrame.classList.add('is-scrubbing');
-    if (navigator.vibrate) navigator.vibrate(12);
     faceProgressShell.setPointerCapture(e.pointerId);
-    scrubToClientX(e.clientX);
   });
 
   faceProgressShell.addEventListener('pointermove', (e) => {
-    if (!scrub.active) return;
+    if (!scrub.pointerDown) return;
     e.stopPropagation();
+    // Require a 5px intentional drag before scrubbing so accidental taps never jump the timeline
+    if (!scrub.active) {
+      if (Math.abs(e.clientX - scrub.startX) < 5) return;
+      scrub.active = true;
+      faceProgressFrame.classList.add('is-scrubbing');
+      if (navigator.vibrate) navigator.vibrate(12);
+    }
     scrubToClientX(e.clientX);
   });
 
   function finishScrub() {
+    if (!scrub.pointerDown) return;
+    scrub.pointerDown = false;
     if (!scrub.active) return;
     scrub.active = false;
     faceProgressFrame.classList.remove('is-scrubbing');
@@ -708,7 +743,7 @@
       if (timeUndoStack.length > 20) timeUndoStack.shift();
       saveJSON(STORAGE_KEYS.ACCUM, accumStore);
       scheduleCloudSync(true);
-      showToast('已重编累积时间（可点右侧撤回）');
+      showTempUndoButton(scrub.startMins);
     }
     updateBars();
   }
@@ -727,12 +762,14 @@
         accumStore.manualOverride[currentFaceId] = entry.prevOverride;
         saveJSON(STORAGE_KEYS.ACCUM, accumStore);
         if (navigator.vibrate) navigator.vibrate(8);
+        hideTempUndoButton();
         updateBars();
         scheduleCloudSync(true);
-        showToast('已撤回上一次时间调整');
+        showToast('已撤回刚才的时间调整');
         return;
       }
     }
+    hideTempUndoButton();
   });
 
   const isEditingOverview = false;
@@ -880,6 +917,14 @@
         ${buildTaskTimelineHTML(item, livePrevEndMin)}
       `;
       li.querySelector('.toggle-done').addEventListener('click', () => {
+        const snapshot = {
+          faceId: currentFaceId,
+          taskId: item.id,
+          prevDone: !!item.done,
+          prevSegment: item.segment ? { ...item.segment } : null,
+          prevCycleKey: item.cycleKey || null,
+          prevCompletedAt: item.completedAt || null,
+        };
         if (!item.done) {
           ensureCycleFresh();
           const cycleKey = getCycleDayKey();
@@ -901,6 +946,7 @@
         saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
         renderPublishedTasks();
         scheduleCloudSync();
+        showTaskUndoPill(snapshot, item.done ? '已标记完成 · 撤回' : '已取消完成 · 撤回');
       });
       li.querySelector('.delete-btn').addEventListener('click', () => {
         tasksByFace[currentFaceId] = (tasksByFace[currentFaceId] || []).filter((t) => t.id !== item.id);
@@ -910,6 +956,56 @@
       });
       publishedList.appendChild(li);
     }
+  }
+
+  // Floating 3s Undo Pill for accidental 「标记完成 / 已完成」 toggles
+  let pendingTaskUndo = null;
+  let taskUndoTimer = null;
+
+  function showTaskUndoPill(snapshot, labelText) {
+    if (!btnTaskUndo) return;
+    pendingTaskUndo = snapshot;
+    if (taskUndoLabel) taskUndoLabel.textContent = labelText || '撤回刚才的状态修改';
+    btnTaskUndo.classList.remove('hidden');
+    requestAnimationFrame(() => btnTaskUndo.classList.add('show'));
+    clearTimeout(taskUndoTimer);
+    taskUndoTimer = setTimeout(hideTaskUndoPill, 3000);
+  }
+
+  function hideTaskUndoPill() {
+    if (!btnTaskUndo) return;
+    clearTimeout(taskUndoTimer);
+    pendingTaskUndo = null;
+    btnTaskUndo.classList.remove('show');
+    setTimeout(() => {
+      if (!btnTaskUndo.classList.contains('show')) {
+        btnTaskUndo.classList.add('hidden');
+      }
+    }, 220);
+  }
+
+  if (btnTaskUndo) {
+    btnTaskUndo.addEventListener('click', () => {
+      if (!pendingTaskUndo) {
+        hideTaskUndoPill();
+        return;
+      }
+      const { faceId, taskId, prevDone, prevSegment, prevCycleKey, prevCompletedAt } = pendingTaskUndo;
+      const list = tasksByFace[faceId] || [];
+      const target = list.find((t) => t.id === taskId);
+      if (target) {
+        target.done = prevDone;
+        target.segment = prevSegment;
+        target.cycleKey = prevCycleKey;
+        target.completedAt = prevCompletedAt;
+        saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+        renderPublishedTasks();
+        scheduleCloudSync();
+        if (navigator.vibrate) navigator.vibrate(8);
+        showToast('已撤回任务状态与时间轴');
+      }
+      hideTaskUndoPill();
+    });
   }
 
   taskComposeForm.addEventListener('submit', (e) => {
