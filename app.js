@@ -1381,9 +1381,18 @@
   });
 
   // ================= CROSS-DEVICE REAL-TIME CLOUD SYNC (iPhone <-> Mac) =================
-  const syncMeta = loadJSON(STORAGE_KEYS.SYNC_META, { room: 'default', updatedAt: 0 });
+  // Heal any timestamp poisoned by pre-DB failed POSTs in v13 while preserving user's room name
+  const legacySyncMeta = loadJSON(STORAGE_KEYS.SYNC_META, null);
+  const syncMeta =
+    legacySyncMeta && legacySyncMeta.v === 2
+      ? legacySyncMeta
+      : { v: 2, room: (legacySyncMeta && legacySyncMeta.room) || 'default', updatedAt: 0 };
+  if (!legacySyncMeta || legacySyncMeta.v !== 2) {
+    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+  }
   const syncState = {
     available: null, // null | true | false
+    reason: null, // null | 'missing' | 'unconfigured'
     pushTimer: null,
     isPulling: false,
     lastPushMs: 0,
@@ -1480,8 +1489,6 @@
   async function pushCloudState() {
     if (syncState.available === false) return;
     const payload = buildSyncPayload();
-    syncMeta.updatedAt = payload.updatedAt;
-    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
 
     try {
       const res = await fetch(`/api/sync?room=${encodeURIComponent(syncMeta.room || 'default')}`, {
@@ -1491,20 +1498,25 @@
       });
       if (res.status === 404 || res.status === 503) {
         syncState.available = false;
+        syncState.reason = res.status === 404 ? 'missing' : 'unconfigured';
         updateSyncBadge();
         return;
       }
       if (res.ok) {
         const data = await res.json();
         syncState.available = true;
+        syncState.reason = null;
         syncState.lastPushMs = Date.now();
         updateSyncBadge();
         if (data && data.merged && data.state) {
           applyRemoteState(data.state);
+        } else if (data && data.state && data.state.updatedAt) {
+          syncMeta.updatedAt = Number(data.state.updatedAt) || payload.updatedAt;
+          saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
         }
       }
     } catch {
-      // Offline or local dev server — keep working smoothly locally
+      // Offline or local dev server — keep working smoothly locally without poisoning updatedAt
     }
   }
 
@@ -1528,12 +1540,14 @@
       });
       if (res.status === 404 || res.status === 503) {
         syncState.available = false;
+        syncState.reason = res.status === 404 ? 'missing' : 'unconfigured';
         updateSyncBadge();
         return;
       }
       if (res.ok) {
         const data = await res.json();
         syncState.available = true;
+        syncState.reason = null;
         updateSyncBadge();
         if (data && data.state) {
           applyRemoteState(data.state);
@@ -1551,7 +1565,8 @@
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      pullCloudState(false);
+      // Retry if backend transiently returned 503; stay silent on 404 (local static server)
+      pullCloudState(syncState.reason === 'unconfigured');
     } else if (syncState.available === true) {
       pushCloudState();
     }
@@ -2450,7 +2465,8 @@
 
   setInterval(() => {
     saveJSON(STORAGE_KEYS.ACCUM, accumStore);
-    if (syncState.available === true && !scrub.active && !isEditingOverview) {
+    const settingsOpen = !settingsModal.classList.contains('hidden');
+    if (syncState.available === true && !scrub.active && !isEditingOverview && !settingsOpen) {
       pullCloudState(false);
     }
   }, 4500);

@@ -2,9 +2,6 @@
 // Uses Upstash Redis REST API (auto-injected by Vercel Marketplace as UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN
 // or KV_REST_API_URL / KV_REST_API_TOKEN). Zero npm dependencies required.
 
-const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
-const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
-
 function sanitizeRoom(raw) {
   const cleaned = String(raw || 'default')
     .trim()
@@ -14,11 +11,23 @@ function sanitizeRoom(raw) {
   return cleaned || 'default';
 }
 
-async function redisCommand(cmdArray) {
-  const res = await fetch(REDIS_URL, {
+function getRedisConfig() {
+  const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/+$/, '');
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
+  return { url, token };
+}
+
+function parseStoredValue(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'string') return JSON.parse(raw);
+  return raw;
+}
+
+async function redisCommand(url, token, cmdArray) {
+  const res = await fetch(url, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${REDIS_TOKEN}`,
+      Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(cmdArray),
@@ -34,7 +43,8 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
-  if (!REDIS_URL || !REDIS_TOKEN) {
+  const { url: redisUrl, token: redisToken } = getRedisConfig();
+  if (!redisUrl || !redisToken) {
     return res.status(503).json({
       ok: false,
       configured: false,
@@ -42,13 +52,19 @@ export default async function handler(req, res) {
     });
   }
 
-  const room = sanitizeRoom(req.query && req.query.room);
+  let rawRoom = req.query && req.query.room;
+  if (!rawRoom && req.url) {
+    try {
+      rawRoom = new URL(req.url, 'http://localhost').searchParams.get('room');
+    } catch {}
+  }
+  const room = sanitizeRoom(rawRoom);
   const key = `tetratemple:state:${room}`;
 
   try {
     if (req.method === 'GET') {
-      const data = await redisCommand(['GET', key]);
-      const parsed = data && data.result ? JSON.parse(data.result) : null;
+      const data = await redisCommand(redisUrl, redisToken, ['GET', key]);
+      const parsed = parseStoredValue(data && data.result);
       return res.status(200).json({ ok: true, configured: true, state: parsed });
     }
 
@@ -59,17 +75,19 @@ export default async function handler(req, res) {
       }
 
       // Guard against stale writes overwriting newer state
-      const existingRaw = await redisCommand(['GET', key]);
-      const existing = existingRaw && existingRaw.result ? JSON.parse(existingRaw.result) : null;
-      if (existing && existing.updatedAt && incoming.updatedAt && incoming.updatedAt < existing.updatedAt) {
+      const existingRaw = await redisCommand(redisUrl, redisToken, ['GET', key]);
+      const existing = parseStoredValue(existingRaw && existingRaw.result);
+      const existingTs = existing ? Number(existing.updatedAt) || 0 : 0;
+      const incomingTs = Number(incoming.updatedAt) || 0;
+      if (existingTs && incomingTs && incomingTs < existingTs) {
         return res.status(200).json({ ok: true, configured: true, merged: true, state: existing });
       }
 
       const toSave = {
         ...incoming,
-        updatedAt: Number(incoming.updatedAt) || Date.now(),
+        updatedAt: incomingTs || Date.now(),
       };
-      await redisCommand(['SET', key, JSON.stringify(toSave)]);
+      await redisCommand(redisUrl, redisToken, ['SET', key, JSON.stringify(toSave)]);
       return res.status(200).json({ ok: true, configured: true, state: toSave });
     }
 
