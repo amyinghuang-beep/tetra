@@ -1409,13 +1409,14 @@
     }
   }
 
-  function buildSyncPayload() {
+  function buildSyncPayload(explicitUserAction = false) {
     ensureCycleFresh();
     const now = Date.now();
     const activeMins = getEffectiveMinutes(currentFaceId);
     accumStore.minutes[currentFaceId] = activeMins;
     return {
       updatedAt: now,
+      explicitUserAction,
       settings,
       tasksByFace,
       overviewsByFace,
@@ -1427,6 +1428,45 @@
         baseMinutes: activeMins,
       },
     };
+  }
+
+  function isUntouchedDefaultSnapshot(snap) {
+    if (!snap || typeof snap !== 'object') return true;
+    if (snap.explicitUserAction) return false;
+    const def = defaultSettings();
+    const s = snap.settings;
+    if (s) {
+      if (Number(s.targetHours) !== def.targetHours) return false;
+      const order = Array.isArray(s.order) ? s.order : def.order;
+      if (order.join(',') !== def.order.join(',')) return false;
+      for (const id of SCHEDULE_FACES) {
+        const slot = s.slots && s.slots[id];
+        if (!slot || slot.start !== def.slots[id].start || slot.end !== def.slots[id].end) return false;
+      }
+    }
+    const tasks = snap.tasksByFace || {};
+    for (const id of ALL_FACES) {
+      if (Array.isArray(tasks[id]) && tasks[id].length > 0) return false;
+    }
+    const overviews = snap.overviewsByFace || {};
+    for (const id of ALL_FACES) {
+      if (overviews[id] && String(overviews[id]).trim()) return false;
+    }
+    const overrides = (snap.accumStore && snap.accumStore.manualOverride) || {};
+    for (const id of ALL_FACES) {
+      if (overrides[id]) return false;
+    }
+    return true;
+  }
+
+  function hasLocalCustomData() {
+    return !isUntouchedDefaultSnapshot({
+      explicitUserAction: false,
+      settings,
+      tasksByFace,
+      overviewsByFace,
+      accumStore,
+    });
   }
 
   function applyRemoteState(remote) {
@@ -1486,9 +1526,9 @@
     updateBars();
   }
 
-  async function pushCloudState() {
-    if (syncState.available === false) return;
-    const payload = buildSyncPayload();
+  async function pushCloudState(explicitUserAction = true) {
+    if (syncState.available === false) return false;
+    const payload = buildSyncPayload(explicitUserAction);
 
     try {
       const res = await fetch(`/api/sync?room=${encodeURIComponent(syncMeta.room || 'default')}`, {
@@ -1500,7 +1540,7 @@
         syncState.available = false;
         syncState.reason = res.status === 404 ? 'missing' : 'unconfigured';
         updateSyncBadge();
-        return;
+        return false;
       }
       if (res.ok) {
         const data = await res.json();
@@ -1514,19 +1554,21 @@
           syncMeta.updatedAt = Number(data.state.updatedAt) || payload.updatedAt;
           saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
         }
+        return true;
       }
     } catch {
       // Offline or local dev server — keep working smoothly locally without poisoning updatedAt
     }
+    return false;
   }
 
   function scheduleCloudSync(immediate = false) {
     if (syncState.available === false) return;
     clearTimeout(syncState.pushTimer);
     if (immediate) {
-      pushCloudState();
+      pushCloudState(true);
     } else {
-      syncState.pushTimer = setTimeout(pushCloudState, 650);
+      syncState.pushTimer = setTimeout(() => pushCloudState(true), 650);
     }
   }
 
@@ -1550,10 +1592,15 @@
         syncState.reason = null;
         updateSyncBadge();
         if (data && data.state) {
-          applyRemoteState(data.state);
-        } else {
-          // Cloud room is empty — seed it with this device's current state
-          pushCloudState();
+          // Never let an auto-seeded default snapshot overwrite real customized local data (e.g., on iPhone)
+          if (isUntouchedDefaultSnapshot(data.state) && hasLocalCustomData()) {
+            await pushCloudState(true);
+          } else {
+            applyRemoteState(data.state);
+          }
+        } else if (hasLocalCustomData()) {
+          // Only auto-seed an empty room when this device actually has customized user data
+          await pushCloudState(true);
         }
       }
     } catch {
@@ -1561,6 +1608,19 @@
     } finally {
       syncState.isPulling = false;
     }
+  }
+
+  const btnForcePushSync = document.getElementById('btn-force-push-sync');
+  if (btnForcePushSync) {
+    btnForcePushSync.addEventListener('click', async () => {
+      syncState.available = null;
+      const ok = await pushCloudState(true);
+      if (ok) {
+        showToast('已将本机设置与进度同步到云端');
+      } else {
+        showToast('当前为本地模式，请在 tetratemple.vercel.app 中同步');
+      }
+    });
   }
 
   document.addEventListener('visibilitychange', () => {

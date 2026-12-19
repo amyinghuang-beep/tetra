@@ -14,7 +14,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=14" />
+  <link rel="stylesheet" href="style.css?v=15" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -240,7 +240,10 @@
                 <label for="sync-room-input">跨设备同步暗号（iPhone / Mac 一致即同步）</label>
                 <span id="sync-status-badge" class="sync-badge">本地模式</span>
               </div>
-              <input id="sync-room-input" type="text" maxlength="40" placeholder="默认 default（可填字母数字，如 sz2026）" />
+              <div class="settings-sync-controls">
+                <input id="sync-room-input" type="text" maxlength="40" placeholder="默认 default（可填字母数字，如 sz2026）" />
+                <button type="button" id="btn-force-push-sync" class="sync-push-btn" title="将当前设备的数据同步覆盖到云端">同步到云端</button>
+              </div>
             </div>
 
             <div class="modal-actions">
@@ -332,6 +335,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>
