@@ -9,6 +9,8 @@
     INSIGHTS: 'tetra_space_insights_v1',
     BOUNDARY_NOTES: 'tetra_space_boundary_notes_v1',
     STAND_NOTES: 'tetra_space_stand_notes_v1',
+    DELETED_IDS: 'tetra_space_deleted_ids_v1',
+    BACKUP_RING: 'tetra_space_backup_ring_v1',
     SYNC_META: 'tetra_space_sync_meta_v1',
   };
 
@@ -207,6 +209,50 @@
     han: [],
     tetra: [],
   });
+
+  let deletedIds = loadJSON(STORAGE_KEYS.DELETED_IDS, {});
+  if (!deletedIds || typeof deletedIds !== 'object' || Array.isArray(deletedIds)) {
+    deletedIds = {};
+  }
+
+  const IS_LOCAL_PREVIEW_HOST =
+    window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+
+  const legacySyncMeta = loadJSON(STORAGE_KEYS.SYNC_META, null);
+  const syncMeta =
+    legacySyncMeta && legacySyncMeta.v === 3
+      ? legacySyncMeta
+      : {
+          v: 3,
+          room: (legacySyncMeta && legacySyncMeta.room) || 'default',
+          updatedAt: 0,
+          settingsUpdatedAt: (legacySyncMeta && Number(legacySyncMeta.settingsUpdatedAt)) || 0,
+          accumUpdatedAt: (legacySyncMeta && Number(legacySyncMeta.accumUpdatedAt)) || 0,
+          dirty: false,
+        };
+  if (!legacySyncMeta || legacySyncMeta.v !== 3) {
+    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+  }
+  let localWriteSeq = 0;
+
+  function recordLocalBackupSnapshot() {
+    try {
+      const ring = loadJSON(STORAGE_KEYS.BACKUP_RING, []);
+      const safeRing = Array.isArray(ring) ? ring : [];
+      safeRing.unshift({
+        savedAt: Date.now(),
+        tasksByFace,
+        insightsByFace,
+        boundaryNotesByFace,
+        standNotesByFace,
+        deletedIds,
+      });
+      if (safeRing.length > 20) safeRing.length = 20;
+      saveJSON(STORAGE_KEYS.BACKUP_RING, safeRing);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
 
   let currentView = 'face'; // 'face' | 'menu'
   let currentFaceId = 'zhen';
@@ -457,6 +503,14 @@
   const taskInput = document.getElementById('task-input');
   const publishedCount = document.getElementById('published-count');
   const publishedList = document.getElementById('published-list');
+  const faceTrinitySection = document.getElementById('face-trinity-section');
+  const trinityTitle = document.getElementById('trinity-title');
+  const trinityCharResult = document.getElementById('trinity-char-result');
+  const trinityCharStand = document.getElementById('trinity-char-stand');
+  const trinityCharBoundary = document.getElementById('trinity-char-boundary');
+  const trinityCountResult = document.getElementById('trinity-count-result');
+  const trinityCountStand = document.getElementById('trinity-count-stand');
+  const trinityCountBoundary = document.getElementById('trinity-count-boundary');
 
   const menuFaceTitle = document.getElementById('menu-face-title');
   const menuFaceSubtitle = document.getElementById('menu-face-subtitle');
@@ -747,6 +801,8 @@
         prevOverride: scrub.prevOverride,
       });
       if (timeUndoStack.length > 20) timeUndoStack.shift();
+      syncMeta.accumUpdatedAt = Date.now();
+      saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
       saveJSON(STORAGE_KEYS.ACCUM, accumStore);
       scheduleCloudSync(true);
       showTempUndoButton(scrub.startMins);
@@ -766,6 +822,8 @@
         const entry = timeUndoStack.splice(i, 1)[0];
         accumStore.minutes[currentFaceId] = entry.prevMinutes;
         accumStore.manualOverride[currentFaceId] = entry.prevOverride;
+        syncMeta.accumUpdatedAt = Date.now();
+        saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
         saveJSON(STORAGE_KEYS.ACCUM, accumStore);
         if (navigator.vibrate) navigator.vibrate(8);
         hideTempUndoButton();
@@ -954,10 +1012,12 @@
           if (!updated) return;
           item.text = updated;
           item.level = editLevel;
+          item.updatedAt = Date.now();
           saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+          recordLocalBackupSnapshot();
           renderPublishedTasks();
-          scheduleCloudSync();
-          showToast('已更新该条记录');
+          scheduleCloudSync(true);
+          showToast('已更新该条记录并自动同步');
         });
         bodyEl.replaceWith(box);
         if (footEl) footEl.classList.add('hidden');
@@ -991,16 +1051,21 @@
           item.segment = null;
           item.completedAt = null;
         }
+        item.updatedAt = Date.now();
         saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+        recordLocalBackupSnapshot();
         renderPublishedTasks();
-        scheduleCloudSync();
+        scheduleCloudSync(true);
         showTaskUndoPill(snapshot, item.done ? '已标记完成 · 撤回' : '已取消完成 · 撤回');
       });
       li.querySelector('.delete-btn').addEventListener('click', () => {
+        deletedIds[String(item.id)] = Date.now();
+        saveJSON(STORAGE_KEYS.DELETED_IDS, deletedIds);
         tasksByFace[currentFaceId] = (tasksByFace[currentFaceId] || []).filter((t) => t.id !== item.id);
         saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+        recordLocalBackupSnapshot();
         renderPublishedTasks();
-        scheduleCloudSync();
+        scheduleCloudSync(true);
       });
       publishedList.appendChild(li);
     }
@@ -1046,9 +1111,11 @@
         target.segment = prevSegment;
         target.cycleKey = prevCycleKey;
         target.completedAt = prevCompletedAt;
+        target.updatedAt = Date.now();
         saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+        recordLocalBackupSnapshot();
         renderPublishedTasks();
-        scheduleCloudSync();
+        scheduleCloudSync(true);
         if (navigator.vibrate) navigator.vibrate(8);
         showToast('已撤回任务状态与时间轴');
       }
@@ -1062,23 +1129,65 @@
     if (!text) return;
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const nowMs = Date.now();
     tasksByFace[currentFaceId] = tasksByFace[currentFaceId] || [];
     tasksByFace[currentFaceId].unshift({
-      id: Date.now(),
+      id: nowMs,
+      updatedAt: nowMs,
       level: selectedLevel,
       text,
       time: timeStr,
       done: false,
     });
     saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+    recordLocalBackupSnapshot();
     taskInput.value = '';
     renderPublishedTasks();
-    scheduleCloudSync();
-    showToast(`已发布层次 ${selectedLevel} · 下一个要进入的空间`);
+    scheduleCloudSync(true);
+    showToast(`已发布层次 ${selectedLevel} · 自动同步云端`);
   });
 
   document.getElementById('btn-scroll-down').addEventListener('click', () => {
     faceTasksSection.scrollIntoView({ behavior: 'smooth' });
+  });
+
+  const btnScrollTrinity = document.getElementById('btn-scroll-trinity');
+  if (btnScrollTrinity && faceTrinitySection) {
+    btnScrollTrinity.addEventListener('click', () => {
+      faceTrinitySection.scrollIntoView({ behavior: 'smooth' });
+    });
+  }
+
+  function renderTrinitySection() {
+    if (!faceTrinitySection || currentFaceId === 'tetra') return;
+    const face = FACES[currentFaceId];
+    const rCount = (insightsByFace[currentFaceId] || []).length;
+    const sCount = (standNotesByFace[currentFaceId] || []).length;
+    const bCount = (boundaryNotesByFace[currentFaceId] || []).length;
+
+    if (trinityTitle) trinityTitle.textContent = `${face.stand} · ${face.boundary} · ${face.result}`;
+    if (trinityCharResult) trinityCharResult.textContent = face.result;
+    if (trinityCharStand) trinityCharStand.textContent = face.stand;
+    if (trinityCharBoundary) trinityCharBoundary.textContent = face.boundary;
+    if (trinityCountStand) trinityCountStand.textContent = `${face.stand} · ${sCount} 条`;
+    if (trinityCountBoundary) trinityCountBoundary.textContent = `${face.boundary} · ${bCount} 条`;
+    if (trinityCountResult) trinityCountResult.textContent = `${face.result} · ${rCount} 条`;
+  }
+
+  ['trinity-node-result', 'trinity-node-stand', 'trinity-node-boundary'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('click', () => {
+      if (currentFaceId === 'tetra') return;
+      openDawnResultView(el.dataset.mode || 'result');
+    });
+  });
+
+  document.querySelectorAll('.trinity-hare-hit').forEach((hareEl) => {
+    hareEl.addEventListener('click', () => {
+      if (currentFaceId === 'tetra') return;
+      openDawnResultView(hareEl.dataset.mode || 'result');
+    });
   });
 
   // ================= VIEW SWITCHING & UNFOLD TRANSITION =================
@@ -1235,10 +1344,12 @@
           const updated = ta.value.trim();
           if (!updated) return;
           item.text = updated;
+          item.updatedAt = Date.now();
           saveJSON(cfg.storageKey, cfg.storeObj);
+          recordLocalBackupSnapshot();
           renderDawnInsights();
-          scheduleCloudSync();
-          showToast('已更新该条记录');
+          scheduleCloudSync(true);
+          showToast('已更新该条记录并自动同步');
         });
         bodyEl.replaceWith(box);
         if (footEl) footEl.classList.add('hidden');
@@ -1246,10 +1357,14 @@
         ta.setSelectionRange(ta.value.length, ta.value.length);
       });
       li.querySelector('.delete-btn').addEventListener('click', () => {
+        deletedIds[String(item.id)] = Date.now();
+        saveJSON(STORAGE_KEYS.DELETED_IDS, deletedIds);
         cfg.storeObj[currentFaceId] = (cfg.storeObj[currentFaceId] || []).filter((it) => it.id !== item.id);
         saveJSON(cfg.storageKey, cfg.storeObj);
+        recordLocalBackupSnapshot();
         renderDawnInsights();
-        scheduleCloudSync();
+        renderTrinitySection();
+        scheduleCloudSync(true);
       });
       dawnHistoryList.appendChild(li);
     }
@@ -1312,18 +1427,22 @@
     const now = new Date();
     const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const duration = formatCompactDuration(getEffectiveMinutes(currentFaceId));
+    const nowMs = Date.now();
     cfg.storeObj[currentFaceId] = cfg.storeObj[currentFaceId] || [];
     cfg.storeObj[currentFaceId].unshift({
-      id: Date.now(),
+      id: nowMs,
+      updatedAt: nowMs,
       text,
       dateStr,
       duration,
     });
     saveJSON(cfg.storageKey, cfg.storeObj);
+    recordLocalBackupSnapshot();
     dawnInsightInput.value = '';
     renderDawnInsights();
-    scheduleCloudSync();
-    showToast(cfg.toast);
+    renderTrinitySection();
+    scheduleCloudSync(true);
+    showToast(`${cfg.toast}（已自动同步）`);
   });
 
   function beginTetraSpaceTransition(x, y) {
@@ -1390,6 +1509,7 @@
     menuView.classList.remove('is-diving');
     renderOverview();
     renderPublishedTasks();
+    renderTrinitySection();
     syncPauseUI();
     updateBars();
 
@@ -1628,10 +1748,12 @@
     if (Number.isFinite(parsedHours) && parsedHours >= 0.5 && parsedHours <= 24) {
       settings.targetHours = parsedHours;
     }
+    syncMeta.settingsUpdatedAt = Date.now();
+    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
     renderMenuDots();
     updateBars();
-    scheduleCloudSync();
+    scheduleCloudSync(true);
   }
 
   function attachRowDrag(row) {
@@ -1765,41 +1887,116 @@
 
   document.getElementById('btn-reset-settings').addEventListener('click', () => {
     settings = defaultSettings();
+    syncMeta.settingsUpdatedAt = Date.now();
+    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
     renderMenuDots();
     updateBars();
-    scheduleCloudSync();
+    scheduleCloudSync(true);
     openSettings();
     showToast('已恢复默认顺序与时段（恒酣 20:00 起 24h）');
   });
 
-  // ================= CROSS-DEVICE REAL-TIME CLOUD SYNC (iPhone <-> Mac) =================
-  // Heal any timestamp poisoned by pre-DB failed POSTs in v13 while preserving user's room name
-  const legacySyncMeta = loadJSON(STORAGE_KEYS.SYNC_META, null);
-  const syncMeta =
-    legacySyncMeta && legacySyncMeta.v === 2
-      ? legacySyncMeta
-      : { v: 2, room: (legacySyncMeta && legacySyncMeta.room) || 'default', updatedAt: 0 };
-  if (!legacySyncMeta || legacySyncMeta.v !== 2) {
-    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
-  }
+  // ================= ZERO-DATA-LOSS CROSS-DEVICE AUTO-SYNC (iPhone <-> Mac) =================
   const syncState = {
-    available: null, // null | true | false
-    reason: null, // null | 'missing' | 'unconfigured'
+    available: null, // null | true | false (only permanently false on localhost 404)
+    reason: null, // null | 'local_preview' | 'offline' | 'unconfigured'
     pushTimer: null,
     isPulling: false,
+    isPushing: false,
+    hasSyncedOnce: false,
     lastPushMs: 0,
   };
 
   function updateSyncBadge() {
     if (!syncStatusBadge) return;
     if (syncState.available === true) {
-      syncStatusBadge.textContent = '云端已同步';
+      syncStatusBadge.textContent = syncMeta.dirty ? '正在自动同步…' : '云端自动同步中';
       syncStatusBadge.classList.add('is-online');
+    } else if (syncState.reason === 'local_preview') {
+      syncStatusBadge.textContent = '本地预览（不同步）';
+      syncStatusBadge.classList.remove('is-online');
+    } else if (syncState.reason === 'offline') {
+      syncStatusBadge.textContent = '离线待自动同步';
+      syncStatusBadge.classList.remove('is-online');
     } else {
       syncStatusBadge.textContent = '本地模式';
       syncStatusBadge.classList.remove('is-online');
     }
+  }
+
+  // Non-destructive CRDT merge helpers (identical semantics to api/sync.js)
+  function mergeDeletedIdMaps(a, b) {
+    const out = {};
+    const add = (src) => {
+      if (!src || typeof src !== 'object') return;
+      for (const [k, v] of Object.entries(src)) {
+        const ts = Number(v) || 0;
+        if (ts > (out[k] || 0)) out[k] = ts;
+      }
+    };
+    add(a);
+    add(b);
+    return out;
+  }
+
+  function getItemVersionTs(item) {
+    if (!item || typeof item !== 'object') return 0;
+    return Math.max(Number(item.updatedAt) || 0, Number(item.completedAt) || 0, Number(item.id) || 0);
+  }
+
+  function mergeItemLists(listA, listB, mergedDeleted) {
+    const byId = new Map();
+    const ingest = (list) => {
+      if (!Array.isArray(list)) return;
+      for (const item of list) {
+        if (!item || typeof item !== 'object' || item.id === undefined || item.id === null) continue;
+        const key = String(item.id);
+        const prev = byId.get(key);
+        if (!prev) {
+          byId.set(key, item);
+        } else {
+          const prevTs = getItemVersionTs(prev);
+          const curTs = getItemVersionTs(item);
+          if (curTs > prevTs) {
+            byId.set(key, item);
+          } else if (curTs === prevTs) {
+            const prevScore = String(prev.text || '').length + (prev.done ? 10 : 0);
+            const curScore = String(item.text || '').length + (item.done ? 10 : 0);
+            if (curScore > prevScore) byId.set(key, item);
+          }
+        }
+      }
+    };
+    ingest(listA);
+    ingest(listB);
+
+    const result = [];
+    for (const [key, item] of byId.entries()) {
+      const delTs = Number(mergedDeleted && mergedDeleted[key]) || 0;
+      const itemTs = getItemVersionTs(item);
+      if (delTs > 0 && delTs >= itemTs) continue;
+      result.push(item);
+    }
+    result.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+    return result;
+  }
+
+  function mergeFaceCollections(localCol, remoteCol, mergedDeleted) {
+    const out = {};
+    for (const face of ALL_FACES) {
+      out[face] = mergeItemLists(localCol && localCol[face], remoteCol && remoteCol[face], mergedDeleted);
+    }
+    return out;
+  }
+
+  function collectionFingerprint(col) {
+    const out = {};
+    for (const face of ALL_FACES) {
+      const list = Array.isArray(col && col[face]) ? col[face] : [];
+      out[face] = list.map((it) => `${it.id}:${getItemVersionTs(it)}:${String(it.text || '').length}:${it.done ? 1 : 0}`);
+    }
+    return JSON.stringify(out);
   }
 
   function buildSyncPayload(explicitUserAction = false) {
@@ -1810,12 +2007,15 @@
     return {
       updatedAt: now,
       explicitUserAction,
+      settingsUpdatedAt: Number(syncMeta.settingsUpdatedAt) || 0,
+      accumUpdatedAt: Number(syncMeta.accumUpdatedAt) || 0,
       settings,
       tasksByFace,
       overviewsByFace,
       insightsByFace,
       boundaryNotesByFace,
       standNotesByFace,
+      deletedIds,
       accumStore,
       session: {
         activeFaceId: currentFaceId,
@@ -1880,82 +2080,141 @@
     });
   }
 
+  // Non-destructive remote merge: NEVER wipes local notes/tasks that aren't in remote yet!
+  // Returns { needsPushBack: boolean } when local had newer/extra items to rescue into cloud.
   function applyRemoteState(remote) {
-    if (!remote || typeof remote !== 'object') return;
+    if (!remote || typeof remote !== 'object') return { needsPushBack: false };
     const remoteTs = Number(remote.updatedAt) || 0;
-    if (remoteTs <= (syncMeta.updatedAt || 0)) return;
+    const isRemoteNewer = remoteTs > (syncMeta.updatedAt || 0);
 
-    syncMeta.updatedAt = remoteTs;
-    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+    // 1. Always merge deleted tombstones & all 4 content collections non-destructively!
+    const mergedDeleted = mergeDeletedIdMaps(deletedIds, remote.deletedIds);
+    const mergedTasks = mergeFaceCollections(tasksByFace, remote.tasksByFace, mergedDeleted);
+    const mergedInsights = mergeFaceCollections(insightsByFace, remote.insightsByFace, mergedDeleted);
+    const mergedBoundary = mergeFaceCollections(boundaryNotesByFace, remote.boundaryNotesByFace, mergedDeleted);
+    const mergedStand = mergeFaceCollections(standNotesByFace, remote.standNotesByFace, mergedDeleted);
 
-    if (remote.settings && remote.settings.slots) {
-      settings = remote.settings;
-      getOrderedScheduleFaces();
-      saveJSON(STORAGE_KEYS.SETTINGS, settings);
-    }
+    const localContentChanged =
+      collectionFingerprint(mergedTasks) !== collectionFingerprint(tasksByFace) ||
+      collectionFingerprint(mergedInsights) !== collectionFingerprint(insightsByFace) ||
+      collectionFingerprint(mergedBoundary) !== collectionFingerprint(boundaryNotesByFace) ||
+      collectionFingerprint(mergedStand) !== collectionFingerprint(standNotesByFace) ||
+      JSON.stringify(mergedDeleted) !== JSON.stringify(deletedIds);
 
-    if (remote.tasksByFace && typeof remote.tasksByFace === 'object') {
-      tasksByFace = remote.tasksByFace;
+    const remoteMissingLocalContent =
+      collectionFingerprint(mergedTasks) !== collectionFingerprint(remote.tasksByFace) ||
+      collectionFingerprint(mergedInsights) !== collectionFingerprint(remote.insightsByFace) ||
+      collectionFingerprint(mergedBoundary) !== collectionFingerprint(remote.boundaryNotesByFace) ||
+      collectionFingerprint(mergedStand) !== collectionFingerprint(remote.standNotesByFace);
+
+    deletedIds = mergedDeleted;
+    tasksByFace = mergedTasks;
+    insightsByFace = mergedInsights;
+    boundaryNotesByFace = mergedBoundary;
+    standNotesByFace = mergedStand;
+
+    if (localContentChanged) {
+      saveJSON(STORAGE_KEYS.DELETED_IDS, deletedIds);
       saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+      saveJSON(STORAGE_KEYS.INSIGHTS, insightsByFace);
+      saveJSON(STORAGE_KEYS.BOUNDARY_NOTES, boundaryNotesByFace);
+      saveJSON(STORAGE_KEYS.STAND_NOTES, standNotesByFace);
+      recordLocalBackupSnapshot();
     }
 
-    if (remote.overviewsByFace && typeof remote.overviewsByFace === 'object') {
+    if (remote.overviewsByFace && typeof remote.overviewsByFace === 'object' && isRemoteNewer) {
       overviewsByFace = remote.overviewsByFace;
       saveJSON(STORAGE_KEYS.OVERVIEWS, overviewsByFace);
     }
 
-    if (remote.insightsByFace && typeof remote.insightsByFace === 'object') {
-      insightsByFace = remote.insightsByFace;
-      saveJSON(STORAGE_KEYS.INSIGHTS, insightsByFace);
+    // 2. Settings: only apply remote settings when remote is explicitly newer
+    const remoteSettingsTs = Number(remote.settingsUpdatedAt) || (isRemoteNewer ? remoteTs : 0);
+    const localSettingsTs = Number(syncMeta.settingsUpdatedAt) || 0;
+    if (remote.settings && remote.settings.slots && remoteSettingsTs > localSettingsTs) {
+      settings = remote.settings;
+      getOrderedScheduleFaces();
+      syncMeta.settingsUpdatedAt = remoteSettingsTs;
+      saveJSON(STORAGE_KEYS.SETTINGS, settings);
     }
 
-    if (remote.boundaryNotesByFace && typeof remote.boundaryNotesByFace === 'object') {
-      boundaryNotesByFace = remote.boundaryNotesByFace;
-      saveJSON(STORAGE_KEYS.BOUNDARY_NOTES, boundaryNotesByFace);
-    }
-
-    if (remote.standNotesByFace && typeof remote.standNotesByFace === 'object') {
-      standNotesByFace = remote.standNotesByFace;
-      saveJSON(STORAGE_KEYS.STAND_NOTES, standNotesByFace);
-    }
-
-    if (!dawnResultView.classList.contains('hidden')) renderDawnInsights();
-
-    if (remote.accumStore && remote.accumStore.minutes) {
-      accumStore = remote.accumStore;
-      if (!accumStore.manualOverride) {
-        accumStore.manualOverride = { zhen: false, mei: false, shan: false, han: false, tetra: false };
+    // 3. Accum store & active session: only advance when remote snapshot is newer
+    if (isRemoteNewer) {
+      syncMeta.updatedAt = remoteTs;
+      if (remote.accumStore && remote.accumStore.minutes) {
+        const remoteAccumTs = Number(remote.accumUpdatedAt) || 0;
+        const localAccumTs = Number(syncMeta.accumUpdatedAt) || 0;
+        if (remote.accumStore.cycleKey && remote.accumStore.cycleKey !== accumStore.cycleKey) {
+          if (remote.accumStore.cycleKey > (accumStore.cycleKey || '')) {
+            accumStore = remote.accumStore;
+          }
+        } else {
+          for (const face of ALL_FACES) {
+            const rm = Math.max(0, Number(remote.accumStore.minutes[face]) || 0);
+            const lm = Math.max(0, Number(accumStore.minutes[face]) || 0);
+            const rOv = !!(remote.accumStore.manualOverride && remote.accumStore.manualOverride[face]);
+            if (remoteAccumTs > localAccumTs && rOv) {
+              accumStore.minutes[face] = rm;
+              accumStore.manualOverride[face] = true;
+            } else {
+              accumStore.minutes[face] = Math.max(lm, rm);
+              if (rOv) accumStore.manualOverride[face] = true;
+            }
+          }
+        }
+        if (remoteAccumTs > localAccumTs) syncMeta.accumUpdatedAt = remoteAccumTs;
+        if (!accumStore.manualOverride) {
+          accumStore.manualOverride = { zhen: false, mei: false, shan: false, han: false, tetra: false };
+        }
+        if (accumStore.minutes.tetra === undefined) accumStore.minutes.tetra = 0;
       }
-      if (accumStore.minutes.tetra === undefined) accumStore.minutes.tetra = 0;
+
+      const sess = remote.session;
+      if (sess && FACES[sess.activeFaceId]) {
+        isPaused = !!sess.isPaused;
+        const baseMins = Number(sess.baseMinutes) || 0;
+        const elapsedMins = isPaused ? 0 : Math.max(0, (Date.now() - (Number(sess.startedAtMs) || Date.now())) / 60000);
+        accumStore.minutes[sess.activeFaceId] = Math.max(accumStore.minutes[sess.activeFaceId] || 0, baseMins + elapsedMins);
+        if (sess.activeFaceId === 'tetra' || accumStore.manualOverride[sess.activeFaceId] || !isPaused) {
+          accumStore.manualOverride[sess.activeFaceId] = true;
+        }
+        saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+
+        if (currentView === 'face' && sess.activeFaceId !== currentFaceId && !scrub.active && !isEditingOverview && !syncMeta.dirty) {
+          enterFace(sess.activeFaceId, { resetCam: false, announce: false, fromSync: true });
+        }
+      } else {
+        saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+      }
+      saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
     }
 
-    const sess = remote.session;
-    if (sess && FACES[sess.activeFaceId]) {
-      isPaused = !!sess.isPaused;
-      const baseMins = Number(sess.baseMinutes) || 0;
-      const elapsedMins = isPaused ? 0 : Math.max(0, (Date.now() - (Number(sess.startedAtMs) || Date.now())) / 60000);
-      accumStore.minutes[sess.activeFaceId] = Math.max(accumStore.minutes[sess.activeFaceId] || 0, baseMins + elapsedMins);
-      if (sess.activeFaceId === 'tetra' || accumStore.manualOverride[sess.activeFaceId] || !isPaused) {
-        accumStore.manualOverride[sess.activeFaceId] = true;
-      }
-      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
-
-      if (currentView === 'face' && sess.activeFaceId !== currentFaceId && !scrub.active && !isEditingOverview) {
-        enterFace(sess.activeFaceId, { resetCam: false, announce: false, fromSync: true });
-      }
-    } else {
-      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+    // Re-render UI cleanly without interrupting active inline edits
+    if (localContentChanged || isRemoteNewer) {
+      const isEditingTask = !!(publishedList && publishedList.querySelector('.inline-edit-box'));
+      const isEditingDawn = !!(dawnHistoryList && dawnHistoryList.querySelector('.inline-edit-box'));
+      if (!dawnResultView.classList.contains('hidden') && !isEditingDawn) renderDawnInsights();
+      if (!isEditingTask) renderPublishedTasks();
+      renderTrinitySection();
+      renderMenuDots();
+      syncPauseUI();
+      updateBars();
     }
 
-    if (!isEditingOverview) renderOverview();
-    renderPublishedTasks();
-    renderMenuDots();
-    syncPauseUI();
-    updateBars();
+    return { needsPushBack: remoteMissingLocalContent };
   }
 
-  async function pushCloudState(explicitUserAction = true) {
-    if (syncState.available === false) return false;
+  async function pushCloudState(explicitUserAction = true, { keepalive = false } = {}) {
+    if (syncState.available === false && syncState.reason === 'local_preview') return false;
+    if (syncState.isPushing && !keepalive) return false;
+
+    if (explicitUserAction) {
+      syncMeta.dirty = true;
+      saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+      updateSyncBadge();
+    }
+
+    syncState.isPushing = true;
+    const pushSeq = localWriteSeq;
     const payload = buildSyncPayload(explicitUserAction);
 
     try {
@@ -1963,10 +2222,17 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        keepalive,
       });
-      if (res.status === 404 || res.status === 503) {
+      if (res.status === 404 && IS_LOCAL_PREVIEW_HOST) {
         syncState.available = false;
-        syncState.reason = res.status === 404 ? 'missing' : 'unconfigured';
+        syncState.reason = 'local_preview';
+        updateSyncBadge();
+        return false;
+      }
+      if (res.status === 503) {
+        syncState.available = null;
+        syncState.reason = 'unconfigured';
         updateSyncBadge();
         return false;
       }
@@ -1974,43 +2240,70 @@
         const data = await res.json();
         syncState.available = true;
         syncState.reason = null;
+        syncState.hasSyncedOnce = true;
         syncState.lastPushMs = Date.now();
-        updateSyncBadge();
-        if (data && data.merged && data.state) {
-          applyRemoteState(data.state);
-        } else if (data && data.state && data.state.updatedAt) {
-          syncMeta.updatedAt = Number(data.state.updatedAt) || payload.updatedAt;
-          saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+        // Only clear dirty if no newer local write happened while this POST was in flight!
+        if (localWriteSeq === pushSeq) {
+          syncMeta.dirty = false;
         }
+        if (data && data.state) {
+          // Always apply server's merged union so we immediately absorb items from other devices too!
+          applyRemoteState(data.state);
+          if (data.state.updatedAt) {
+            syncMeta.updatedAt = Math.max(syncMeta.updatedAt || 0, Number(data.state.updatedAt) || payload.updatedAt);
+          }
+        }
+        saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+        updateSyncBadge();
         return true;
       }
     } catch {
-      // Offline or local dev server — keep working smoothly locally without poisoning updatedAt
+      // Transient offline / cellular blip: keep dirty=true so next heartbeat / reconnect auto-pushes!
+      if (!IS_LOCAL_PREVIEW_HOST) {
+        syncState.reason = 'offline';
+        updateSyncBadge();
+      }
+    } finally {
+      syncState.isPushing = false;
+      // If user wrote again while the previous push was in flight, immediately flush the newer write!
+      if (localWriteSeq > pushSeq && syncMeta.dirty) {
+        setTimeout(() => pushCloudState(true, { keepalive: true }), 40);
+      }
     }
     return false;
   }
 
   function scheduleCloudSync(immediate = false) {
-    if (syncState.available === false) return;
+    if (syncState.available === false && syncState.reason === 'local_preview') return;
+    localWriteSeq += 1;
+    syncMeta.dirty = true;
+    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+    updateSyncBadge();
     clearTimeout(syncState.pushTimer);
     if (immediate) {
-      pushCloudState(true);
+      pushCloudState(true, { keepalive: true });
     } else {
-      syncState.pushTimer = setTimeout(() => pushCloudState(true), 650);
+      syncState.pushTimer = setTimeout(() => pushCloudState(true, { keepalive: true }), 250);
     }
   }
 
   async function pullCloudState(forceCheck = false) {
     if (syncState.isPulling) return;
-    if (!forceCheck && syncState.available === false) return;
+    if (!forceCheck && syncState.available === false && syncState.reason === 'local_preview') return;
     syncState.isPulling = true;
     try {
       const res = await fetch(`/api/sync?room=${encodeURIComponent(syncMeta.room || 'default')}`, {
         cache: 'no-store',
       });
-      if (res.status === 404 || res.status === 503) {
+      if (res.status === 404 && IS_LOCAL_PREVIEW_HOST) {
         syncState.available = false;
-        syncState.reason = res.status === 404 ? 'missing' : 'unconfigured';
+        syncState.reason = 'local_preview';
+        updateSyncBadge();
+        return;
+      }
+      if (res.status === 503) {
+        syncState.available = null;
+        syncState.reason = 'unconfigured';
         updateSyncBadge();
         return;
       }
@@ -2018,21 +2311,23 @@
         const data = await res.json();
         syncState.available = true;
         syncState.reason = null;
+        syncState.hasSyncedOnce = true;
         updateSyncBadge();
         if (data && data.state) {
-          // Never let an auto-seeded default snapshot overwrite real customized local data (e.g., on iPhone)
-          if (isUntouchedDefaultSnapshot(data.state) && hasLocalCustomData()) {
-            await pushCloudState(true);
-          } else {
-            applyRemoteState(data.state);
+          const { needsPushBack } = applyRemoteState(data.state);
+          // Rescue any local unsynced notes/tasks or flush pending dirty edits immediately!
+          if (needsPushBack || syncMeta.dirty || (isUntouchedDefaultSnapshot(data.state) && hasLocalCustomData())) {
+            await pushCloudState(true, { keepalive: true });
           }
-        } else if (hasLocalCustomData()) {
-          // Only auto-seed an empty room when this device actually has customized user data
-          await pushCloudState(true);
+        } else if (hasLocalCustomData() || syncMeta.dirty) {
+          await pushCloudState(true, { keepalive: true });
         }
       }
     } catch {
-      // Silent offline fallback
+      if (!IS_LOCAL_PREVIEW_HOST) {
+        syncState.reason = 'offline';
+        updateSyncBadge();
+      }
     } finally {
       syncState.isPulling = false;
     }
@@ -2042,21 +2337,30 @@
   if (btnForcePushSync) {
     btnForcePushSync.addEventListener('click', async () => {
       syncState.available = null;
-      const ok = await pushCloudState(true);
+      const ok = await pushCloudState(true, { keepalive: true });
       if (ok) {
-        showToast('已将本机设置与进度同步到云端');
+        showToast('已将本机全部内容与云端合并同步');
       } else {
-        showToast('当前为本地模式，请在 tetratemple.vercel.app 中同步');
+        showToast('当前为本地预览模式，请在 tetratemple.vercel.app 中使用云端同步');
       }
     });
   }
 
+  window.addEventListener('online', () => {
+    pullCloudState(true);
+  });
+
+  window.addEventListener('pagehide', () => {
+    if (syncMeta.dirty) {
+      pushCloudState(true, { keepalive: true });
+    }
+  });
+
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      // Retry if backend transiently returned 503; stay silent on 404 (local static server)
-      pullCloudState(syncState.reason === 'unconfigured');
-    } else if (syncState.available === true) {
-      pushCloudState();
+      pullCloudState(true);
+    } else if (syncMeta.dirty || (syncState.available === true && syncState.hasSyncedOnce)) {
+      pushCloudState(syncMeta.dirty, { keepalive: true });
     }
   });
 
@@ -2305,8 +2609,16 @@
       if (hitId) {
         beginUnfoldToFace(hitId);
       } else {
-        // Clicking empty space around the floating tetrahedron triggers whitish light point + blur-to-clear into 「四面体」
-        beginTetraSpaceTransition(x, y);
+        // Only trigger 「四面体」 when tapping strictly within the safe blank zone around the floating tetrahedron:
+        // - Below the top utility bar (破 / 设置 buttons) + 16px buffer
+        // - At least ~1.1cm (68px on iPhone 17 ~60.6pt/cm) above the bottom face title (观真 / 信美 / 化善 / 恒酣)
+        const topBarEl = document.querySelector('.menu-top-bar');
+        const titleEl = document.getElementById('btn-enter-snapped');
+        const minY = topBarEl ? (topBarEl.getBoundingClientRect().bottom - rect.top + 16) : height * 0.14;
+        const maxY = titleEl ? (titleEl.getBoundingClientRect().top - rect.top - 68) : height * 0.56;
+        if (y > minY && y < maxY) {
+          beginTetraSpaceTransition(x, y);
+        }
       }
     }
   });
@@ -3092,8 +3404,11 @@
   setInterval(() => {
     saveJSON(STORAGE_KEYS.ACCUM, accumStore);
     const settingsOpen = !settingsModal.classList.contains('hidden');
-    if (syncState.available === true && !scrub.active && !isEditingOverview && !settingsOpen) {
-      pullCloudState(false);
+    if (syncState.reason === 'local_preview') return;
+    if (syncMeta.dirty) {
+      pushCloudState(true, { keepalive: true });
+    } else if (!scrub.active && !isEditingOverview && !settingsOpen) {
+      pullCloudState(syncState.available !== true);
     }
   }, 4500);
 

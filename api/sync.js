@@ -1,6 +1,13 @@
-// Vercel Serverless Function: Real-time cross-device sync for TetraTemple (iPhone <-> Mac)
-// Uses Upstash Redis REST API (auto-injected by Vercel Marketplace as UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN
-// or KV_REST_API_URL / KV_REST_API_TOKEN). Zero npm dependencies required.
+// Vercel Serverless Function: Zero-Data-Loss Cross-Device Sync for TetraTemple (iPhone <-> Mac)
+// Uses Upstash Redis REST API (UPSTASH_REDIS_REST_URL / KV_REST_API_URL).
+// GUARANTEES:
+// 1. Non-destructive per-item ID union merge across tasks, insights (智勇仁净), boundary notes (真美善酣), and stand notes (观信化恒).
+//    A stale or empty device can NEVER erase notes written on another device!
+// 2. Items are ONLY removed across devices when explicitly deleted (tracked via deletedIds tombstones).
+// 3. Automatic append-only revision backup ring (latest 50 content snapshots) in Redis for instant recovery.
+
+const ALL_FACES = ['zhen', 'mei', 'shan', 'han', 'tetra'];
+const MAX_HISTORY_SNAPSHOTS = 50;
 
 function sanitizeRoom(raw) {
   const cleaned = String(raw || 'default')
@@ -19,7 +26,13 @@ function getRedisConfig() {
 
 function parseStoredValue(raw) {
   if (!raw) return null;
-  if (typeof raw === 'string') return JSON.parse(raw);
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
   return raw;
 }
 
@@ -39,9 +52,224 @@ async function redisCommand(url, token, cmdArray) {
   return res.json();
 }
 
+function mergeDeletedIds(a, b) {
+  const out = {};
+  const addFrom = (src) => {
+    if (!src || typeof src !== 'object') return;
+    for (const [k, v] of Object.entries(src)) {
+      const ts = Number(v) || 0;
+      if (ts > (out[k] || 0)) out[k] = ts;
+    }
+  };
+  addFrom(a);
+  addFrom(b);
+  // Keep at most 1000 most recent tombstones so payload stays compact
+  const entries = Object.entries(out);
+  if (entries.length > 1000) {
+    entries.sort((x, y) => y[1] - x[1]);
+    return Object.fromEntries(entries.slice(0, 1000));
+  }
+  return out;
+}
+
+function getItemVersionTs(item) {
+  if (!item || typeof item !== 'object') return 0;
+  return Math.max(
+    Number(item.updatedAt) || 0,
+    Number(item.completedAt) || 0,
+    Number(item.id) || 0
+  );
+}
+
+function mergeItemList(listA, listB, deletedIds) {
+  const byId = new Map();
+
+  const ingest = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!item || typeof item !== 'object' || item.id === undefined || item.id === null) continue;
+      const key = String(item.id);
+      const prev = byId.get(key);
+      if (!prev) {
+        byId.set(key, item);
+      } else {
+        const prevTs = getItemVersionTs(prev);
+        const curTs = getItemVersionTs(item);
+        if (curTs > prevTs) {
+          byId.set(key, item);
+        } else if (curTs === prevTs) {
+          // Tie-breaker: never lose edited content or completion metadata
+          const prevLen = String(prev.text || '').length + (prev.done ? 10 : 0);
+          const curLen = String(item.text || '').length + (item.done ? 10 : 0);
+          if (curLen > prevLen) byId.set(key, item);
+        }
+      }
+    }
+  };
+
+  ingest(listA);
+  ingest(listB);
+
+  const merged = [];
+  for (const [key, item] of byId.entries()) {
+    const delTs = Number(deletedIds && deletedIds[key]) || 0;
+    const itemTs = getItemVersionTs(item);
+    // Only omit an item if it was EXPLICITLY deleted at or after its last edit
+    if (delTs > 0 && delTs >= itemTs) continue;
+    merged.push(item);
+  }
+
+  merged.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+  return merged;
+}
+
+function mergeFaceCollection(colA, colB, deletedIds) {
+  const out = {};
+  for (const face of ALL_FACES) {
+    out[face] = mergeItemList(colA && colA[face], colB && colB[face], deletedIds);
+  }
+  return out;
+}
+
+function mergeOverviews(ovA, ovB, incomingIsNewer) {
+  const out = {};
+  for (const face of ALL_FACES) {
+    const a = String((ovA && ovA[face]) || '');
+    const b = String((ovB && ovB[face]) || '');
+    if (a && !b) out[face] = a;
+    else if (b && !a) out[face] = b;
+    else out[face] = incomingIsNewer ? b : a;
+  }
+  return out;
+}
+
+function mergeAccumStore(existing, incoming) {
+  const ex = existing && existing.accumStore;
+  const inc = incoming && incoming.accumStore;
+  if (!ex || !ex.minutes) return inc || { cycleKey: '', minutes: {}, manualOverride: {} };
+  if (!inc || !inc.minutes) return ex;
+
+  const exKey = String(ex.cycleKey || '');
+  const incKey = String(inc.cycleKey || '');
+  if (incKey && exKey && incKey !== exKey) {
+    return incKey > exKey ? inc : ex;
+  }
+
+  const exAccumTs = Number(existing.accumUpdatedAt) || 0;
+  const incAccumTs = Number(incoming.accumUpdatedAt) || 0;
+  const preferIncomingScrub = incAccumTs > exAccumTs;
+
+  const minutes = {};
+  const manualOverride = {};
+  for (const face of ALL_FACES) {
+    const em = Math.max(0, Number(ex.minutes[face]) || 0);
+    const im = Math.max(0, Number(inc.minutes[face]) || 0);
+    const exOv = !!(ex.manualOverride && ex.manualOverride[face]);
+    const incOv = !!(inc.manualOverride && inc.manualOverride[face]);
+
+    if (preferIncomingScrub && incOv) {
+      minutes[face] = im;
+      manualOverride[face] = true;
+    } else if (!preferIncomingScrub && exOv && exAccumTs > incAccumTs) {
+      minutes[face] = em;
+      manualOverride[face] = true;
+    } else {
+      minutes[face] = Math.max(em, im);
+      manualOverride[face] = exOv || incOv;
+    }
+  }
+
+  return {
+    cycleKey: incKey || exKey,
+    minutes,
+    manualOverride,
+  };
+}
+
+function contentFingerprint(state) {
+  if (!state || typeof state !== 'object') return '';
+  const summary = {};
+  for (const colKey of ['tasksByFace', 'insightsByFace', 'boundaryNotesByFace', 'standNotesByFace']) {
+    const col = state[colKey] || {};
+    summary[colKey] = {};
+    for (const face of ALL_FACES) {
+      const list = Array.isArray(col[face]) ? col[face] : [];
+      summary[colKey][face] = list.map((it) => `${it.id}:${getItemVersionTs(it)}:${String(it.text || '').length}:${it.done ? 1 : 0}`);
+    }
+  }
+  return JSON.stringify(summary);
+}
+
+function mergeStates(existing, incoming) {
+  const now = Date.now();
+  if (!existing || typeof existing !== 'object') {
+    const deletedIds = mergeDeletedIds({}, incoming.deletedIds);
+    return {
+      ...incoming,
+      deletedIds,
+      tasksByFace: mergeFaceCollection({}, incoming.tasksByFace, deletedIds),
+      insightsByFace: mergeFaceCollection({}, incoming.insightsByFace, deletedIds),
+      boundaryNotesByFace: mergeFaceCollection({}, incoming.boundaryNotesByFace, deletedIds),
+      standNotesByFace: mergeFaceCollection({}, incoming.standNotesByFace, deletedIds),
+      updatedAt: Math.max(now, Number(incoming.updatedAt) || 0),
+    };
+  }
+
+  const existingTs = Number(existing.updatedAt) || 0;
+  const incomingTs = Number(incoming.updatedAt) || 0;
+  const incomingIsNewer = incomingTs >= existingTs;
+
+  const deletedIds = mergeDeletedIds(existing.deletedIds, incoming.deletedIds);
+
+  const tasksByFace = mergeFaceCollection(existing.tasksByFace, incoming.tasksByFace, deletedIds);
+  const insightsByFace = mergeFaceCollection(existing.insightsByFace, incoming.insightsByFace, deletedIds);
+  const boundaryNotesByFace = mergeFaceCollection(existing.boundaryNotesByFace, incoming.boundaryNotesByFace, deletedIds);
+  const standNotesByFace = mergeFaceCollection(existing.standNotesByFace, incoming.standNotesByFace, deletedIds);
+  const overviewsByFace = mergeOverviews(existing.overviewsByFace, incoming.overviewsByFace, incomingIsNewer);
+
+  // Settings: only overwrite if incoming settings are explicitly newer
+  const exSetTs = Number(existing.settingsUpdatedAt) || (existing.explicitUserAction ? existingTs : 0);
+  const incSetTs = Number(incoming.settingsUpdatedAt) || (incoming.explicitUserAction ? incomingTs : 0);
+  const settings = (incSetTs >= exSetTs && incoming.settings && incoming.settings.slots)
+    ? incoming.settings
+    : (existing.settings || incoming.settings);
+  const settingsUpdatedAt = Math.max(exSetTs, incSetTs);
+
+  // Accumulation store
+  const accumStore = mergeAccumStore(existing, incoming);
+  const accumUpdatedAt = Math.max(Number(existing.accumUpdatedAt) || 0, Number(incoming.accumUpdatedAt) || 0);
+
+  // Session: prefer newer startedAtMs / timestamp
+  const exSessTs = Number(existing.session && existing.session.startedAtMs) || existingTs;
+  const incSessTs = Number(incoming.session && incoming.session.startedAtMs) || incomingTs;
+  const session = (incSessTs >= exSessTs && incoming.session)
+    ? incoming.session
+    : (existing.session || incoming.session);
+
+  return {
+    updatedAt: Math.max(now, existingTs, incomingTs),
+    explicitUserAction: Boolean(existing.explicitUserAction || incoming.explicitUserAction),
+    settingsUpdatedAt,
+    accumUpdatedAt,
+    settings,
+    tasksByFace,
+    overviewsByFace,
+    insightsByFace,
+    boundaryNotesByFace,
+    standNotesByFace,
+    deletedIds,
+    accumStore,
+    session,
+  };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
 
   const { url: redisUrl, token: redisToken } = getRedisConfig();
   if (!redisUrl || !redisToken) {
@@ -53,16 +281,28 @@ export default async function handler(req, res) {
   }
 
   let rawRoom = req.query && req.query.room;
-  if (!rawRoom && req.url) {
+  let wantHistory = req.query && req.query.history;
+  if ((!rawRoom || !wantHistory) && req.url) {
     try {
-      rawRoom = new URL(req.url, 'http://localhost').searchParams.get('room');
+      const sp = new URL(req.url, 'http://localhost').searchParams;
+      if (!rawRoom) rawRoom = sp.get('room');
+      if (!wantHistory) wantHistory = sp.get('history');
     } catch {}
   }
   const room = sanitizeRoom(rawRoom);
   const key = `tetratemple:state:${room}`;
+  const historyKey = `tetratemple:history:${room}`;
 
   try {
     if (req.method === 'GET') {
+      if (wantHistory === '1' || wantHistory === 'true') {
+        const histRes = await redisCommand(redisUrl, redisToken, ['LRANGE', historyKey, '0', '19']);
+        const items = Array.isArray(histRes && histRes.result)
+          ? histRes.result.map(parseStoredValue).filter(Boolean)
+          : [];
+        return res.status(200).json({ ok: true, configured: true, count: items.length, history: items });
+      }
+
       const data = await redisCommand(redisUrl, redisToken, ['GET', key]);
       const parsed = parseStoredValue(data && data.result);
       return res.status(200).json({ ok: true, configured: true, state: parsed });
@@ -74,21 +314,34 @@ export default async function handler(req, res) {
         return res.status(400).json({ ok: false, error: 'Invalid payload' });
       }
 
-      // Guard against stale writes overwriting newer state
       const existingRaw = await redisCommand(redisUrl, redisToken, ['GET', key]);
       const existing = parseStoredValue(existingRaw && existingRaw.result);
-      const existingTs = existing ? Number(existing.updatedAt) || 0 : 0;
-      const incomingTs = Number(incoming.updatedAt) || 0;
-      if (existingTs && incomingTs && incomingTs < existingTs) {
-        return res.status(200).json({ ok: true, configured: true, merged: true, state: existing });
+
+      // ALWAYS perform non-destructive CRDT union merge (NEVER blindly overwrite!)
+      const mergedState = mergeStates(existing, incoming);
+      const prevFp = contentFingerprint(existing);
+      const incFp = contentFingerprint(incoming);
+      const mergedFp = contentFingerprint(mergedState);
+
+      await redisCommand(redisUrl, redisToken, ['SET', key, JSON.stringify(mergedState)]);
+
+      // Automatically record an append-only backup snapshot whenever any user text/task changes
+      if (mergedFp !== prevFp) {
+        try {
+          const snapshot = JSON.stringify({ savedAt: Date.now(), state: mergedState });
+          await redisCommand(redisUrl, redisToken, ['LPUSH', historyKey, snapshot]);
+          await redisCommand(redisUrl, redisToken, ['LTRIM', historyKey, '0', String(MAX_HISTORY_SNAPSHOTS - 1)]);
+        } catch {
+          // Never fail primary sync if backup ring write has a transient hiccup
+        }
       }
 
-      const toSave = {
-        ...incoming,
-        updatedAt: incomingTs || Date.now(),
-      };
-      await redisCommand(redisUrl, redisToken, ['SET', key, JSON.stringify(toSave)]);
-      return res.status(200).json({ ok: true, configured: true, state: toSave });
+      return res.status(200).json({
+        ok: true,
+        configured: true,
+        merged: mergedFp !== incFp,
+        state: mergedState,
+      });
     }
 
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
