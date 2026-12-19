@@ -169,7 +169,8 @@ html, body {
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* Tetra sub-view uses the floating jade tetrahedron on beige — hide far/standing chars & tint top-right button */
+/* Tetra sub-view uses the floating jade tetrahedron on beige — hide far/standing/horizon hotspot & tint top-right button */
+body[data-face="tetra"] .horizon-dawn-hotspot,
 body[data-face="tetra"] .far-char-wrap,
 body[data-face="tetra"] .standing-wrap {
   display: none;
@@ -185,14 +186,241 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   background: rgba(78, 51, 38, 0.22);
 }
 
+.horizon-dawn-hotspot {
+  position: absolute;
+  top: 114px;
+  left: 50%;
+  transform: translate(-50%, -60%);
+  width: 124px;
+  height: 54px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  z-index: 10;
+  transition: background 0.25s ease;
+}
+
+.horizon-dawn-hotspot:hover {
+  background: radial-gradient(ellipse at center, rgba(255, 246, 222, 0.16) 0%, rgba(255, 246, 222, 0) 72%);
+}
+
+/* ================= DAWN RESULT SANCTUARY (智 / 勇 / 仁 / 净 显现与交代) ================= */
+.dawn-result-view {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: linear-gradient(180deg, #4b7469 0%, #86bba4 32%, #e6dfc9 68%, #ead9b6 100%);
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  transition: opacity 0.42s ease;
+}
+
+.dawn-result-view.is-open {
+  opacity: 1;
+}
+
+.dawn-back-btn {
+  position: absolute;
+  top: 56px;
+  left: 20px;
+  z-index: 6;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: background 0.18s ease;
+}
+
+.dawn-back-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.dawn-result-scroll {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 108px 24px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dawn-result-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.dawn-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 0 10px;
+  gap: 12px;
+}
+
+.dawn-halo-orb {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 196px;
+  height: 196px;
+  transform: translate(-50%, -56%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 232, 0.72) 0%, rgba(255, 244, 214, 0.28) 46%, rgba(255, 244, 214, 0) 74%);
+  pointer-events: none;
+}
+
+/* Matches standing-char size (96px) and emerges from blur into crisp clarity */
+.dawn-result-char {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-display);
+  font-size: 96px;
+  font-weight: 600;
+  line-height: 1.02;
+  color: #ffffff;
+  text-shadow:
+    0 0 28px rgba(255, 248, 224, 0.78),
+    0 6px 24px rgba(34, 62, 54, 0.22);
+  filter: blur(18px);
+  opacity: 0;
+  transform: scale(0.86) translateY(8px);
+  transition: filter 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.75s ease, transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dawn-result-view.is-revealed .dawn-result-char {
+  filter: blur(0px);
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+
+.dawn-result-meta {
+  position: relative;
+  z-index: 2;
+  font-size: 12.5px;
+  color: rgba(255, 253, 246, 0.9);
+  letter-spacing: 0.05em;
+  text-shadow: 0 1px 8px rgba(24, 48, 40, 0.2);
+}
+
+.dawn-insight-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  background: rgba(252, 250, 244, 0.86);
+  border: 1px solid rgba(78, 51, 38, 0.16);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.dawn-form-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-dark);
+  line-height: 1.5;
+}
+
+.dawn-insight-form textarea {
+  width: 100%;
+  min-height: 116px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(78, 51, 38, 0.32);
+  background: #fcfaf4;
+  color: var(--ink-dark);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.65;
+  resize: none;
+  outline: none;
+}
+
+.dawn-insight-form textarea:focus {
+  border-color: var(--ink-dark);
+}
+
+.dawn-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dawn-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  padding-top: 4px;
+}
+
+.dawn-history-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dawn-history-card {
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: rgba(252, 250, 244, 0.84);
+  border: 1px solid rgba(78, 51, 38, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.dawn-history-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgba(78, 51, 38, 0.58);
+}
+
+.dawn-history-dur {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(78, 51, 38, 0.1);
+  color: var(--ink-dark);
+  font-weight: 600;
+}
+
+.dawn-history-body {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-dark);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dawn-history-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .far-char-wrap {
   position: absolute;
-  top: 21%;
+  top: 28%;
   left: 50%;
   transform: translateX(-50%);
   pointer-events: none;
   text-align: center;
   z-index: 6;
+  perspective: 520px;
 }
 
 .far-char {
@@ -200,10 +428,11 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   font-size: 52px;
   font-weight: 500;
   line-height: 1.05;
-  color: var(--sky-char);
-  opacity: 0.9;
-  text-shadow: 0 6px 26px rgba(20, 42, 36, 0.22);
+  color: #f9fcf9;
+  opacity: 0.96;
   letter-spacing: 0.04em;
+  transform-style: preserve-3d;
+  text-shadow: 0 8px 18px rgba(24, 52, 44, 0.24);
   will-change: transform;
 }
 
@@ -714,6 +943,15 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
 
 .task-seg-curr.has-prev {
   border-radius: 2px 999px 999px 2px;
+}
+
+@keyframes liveBarPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.72; }
+}
+
+.task-seg-curr.is-live {
+  animation: liveBarPulse 2.2s ease-in-out infinite;
 }
 
 .task-timeline-4h-tick {

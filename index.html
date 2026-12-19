@@ -14,7 +14,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=27" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -40,6 +40,15 @@
               <path d="M 56.22 26.77 L 78.05 43.18 A 3.20 3.20 0 0 1 78.98 47.18 L 68.56 67.86 A 3.20 3.20 0 0 1 62.65 67.36 L 51.24 30.27 A 3.20 3.20 0 0 1 56.22 26.77 Z" fill="#FAF6EF" />
             </svg>
           </button>
+
+          <!-- Clickable Horizon Dawn Glow Hotspot (地平线曙光入口 — 点击如箭缩近，显现智/勇/仁/净) -->
+          <button
+            type="button"
+            id="btn-horizon-dawn"
+            class="horizon-dawn-hotspot"
+            title="点击地平线曙光，记录本次训练所得"
+            aria-label="抵达地平线曙光，记录所得智勇仁净"
+          ></button>
 
           <!-- Distant Boundary Character (真 / 美 / 善 / 酣 / 四) -->
           <div class="far-char-wrap" aria-hidden="true">
@@ -327,6 +336,42 @@
         </div>
       </div>
 
+      <!-- ================= DAWN RESULT SANCTUARY (地平线曙光 · 智/勇/仁/净 预期结果交代) ================= -->
+      <div id="dawn-result-view" class="dawn-result-view hidden" aria-hidden="true">
+        <button type="button" id="btn-close-dawn" class="dawn-back-btn" aria-label="返回空间">
+          ← 返回空间
+        </button>
+
+        <div class="dawn-result-scroll">
+          <div class="dawn-hero">
+            <div class="dawn-halo-orb" aria-hidden="true"></div>
+            <div class="dawn-result-char" id="dawn-result-char">智</div>
+            <p class="dawn-result-meta" id="dawn-result-meta">观真得智 · 本次已累积 0h 00m</p>
+          </div>
+
+          <form id="dawn-insight-form" class="dawn-insight-form">
+            <label for="dawn-insight-input" class="dawn-form-label" id="dawn-form-label">
+              通过这几个小时的训练，你得到了怎样的「智」？
+            </label>
+            <textarea
+              id="dawn-insight-input"
+              rows="5"
+              placeholder="写下此刻你拿到的预期结果与洞见，对这场训练有一个交代……"
+              required
+            ></textarea>
+            <div class="dawn-form-actions">
+              <button type="submit" class="primary-btn">记录所得</button>
+            </div>
+          </form>
+
+          <div class="dawn-history-header">
+            <span>历次所得交代</span>
+            <span id="dawn-history-count">0 条</span>
+          </div>
+          <ul id="dawn-history-list" class="dawn-history-list"></ul>
+        </div>
+      </div>
+
       <!-- Home Indicator (iPhone 17 frame) -->
       <div class="home-indicator" aria-hidden="true"></div>
 
@@ -335,6 +380,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=27"></script>
 </body>
 </html>

@@ -6,6 +6,7 @@
     TASKS: 'tetra_space_tasks_v3',
     ACCUM: 'tetra_space_accum_v4',
     OVERVIEWS: 'tetra_space_overviews_v1',
+    INSIGHTS: 'tetra_space_insights_v1',
     SYNC_META: 'tetra_space_sync_meta_v1',
   };
 
@@ -27,6 +28,7 @@
       name: '观真得智',
       stand: '观',
       boundary: '真',
+      result: '智',
       defaultStart: '12:00',
       defaultEnd: '16:00',
       palette: UNIFIED_PALETTE,
@@ -37,6 +39,7 @@
       name: '信美得勇',
       stand: '信',
       boundary: '美',
+      result: '勇',
       defaultStart: '06:00',
       defaultEnd: '10:00',
       palette: UNIFIED_PALETTE,
@@ -47,6 +50,7 @@
       name: '化善得仁',
       stand: '化',
       boundary: '善',
+      result: '仁',
       defaultStart: '16:00',
       defaultEnd: '20:00',
       palette: UNIFIED_PALETTE,
@@ -57,6 +61,7 @@
       name: '恒酣得净',
       stand: '恒',
       boundary: '酣',
+      result: '净',
       defaultStart: '20:00',
       defaultEnd: '06:00',
       palette: UNIFIED_PALETTE,
@@ -67,6 +72,7 @@
       name: '四面体 · 元规划',
       stand: '体',
       boundary: '四',
+      result: '',
       defaultStart: '20:00',
       defaultEnd: '20:00',
       palette: UNIFIED_PALETTE,
@@ -174,6 +180,14 @@
     shan: '',
     han: '',
     tetra: '',
+  });
+
+  let insightsByFace = loadJSON(STORAGE_KEYS.INSIGHTS, {
+    zhen: [],
+    mei: [],
+    shan: [],
+    han: [],
+    tetra: [],
   });
 
   let currentView = 'face'; // 'face' | 'menu'
@@ -383,6 +397,16 @@
   const menuCanvas = document.getElementById('menu-canvas');
   const menuCtx = menuCanvas.getContext('2d');
 
+  const btnHorizonDawn = document.getElementById('btn-horizon-dawn');
+  const dawnResultView = document.getElementById('dawn-result-view');
+  const btnCloseDawn = document.getElementById('btn-close-dawn');
+  const dawnResultChar = document.getElementById('dawn-result-char');
+  const dawnResultMeta = document.getElementById('dawn-result-meta');
+  const dawnFormLabel = document.getElementById('dawn-form-label');
+  const dawnInsightForm = document.getElementById('dawn-insight-form');
+  const dawnInsightInput = document.getElementById('dawn-insight-input');
+  const dawnHistoryCount = document.getElementById('dawn-history-count');
+  const dawnHistoryList = document.getElementById('dawn-history-list');
   const farChar = document.getElementById('far-char');
   const standingChar = document.getElementById('standing-char');
   const farCharWrap = document.querySelector('.far-char-wrap');
@@ -589,6 +613,7 @@
 
     const hasUndo = timeUndoStack.some((item) => item.faceId === currentFaceId);
     btnUndoTime.classList.toggle('hidden', !hasUndo);
+    updateLiveTaskTimelines();
   }
 
   // ================= PAUSE / SCRUB / UNDO =================
@@ -776,42 +801,92 @@
     return `${s}s`;
   }
 
-  function buildTaskTimelineHTML(item) {
-    if (!item.done || !item.segment) return '';
+  function getCompletedEndMinForCurrentCycle(list) {
+    ensureCycleFresh();
+    const cycleKey = getCycleDayKey();
+    return list
+      .filter((t) => t.done && t.cycleKey === cycleKey && t.segment)
+      .reduce((max, t) => Math.max(max, Number(t.segment.endMin) || 0), 0);
+  }
+
+  function computeTaskTimelineMetrics(startMin, endMin, isLive) {
     const targetHours = Number(settings.targetHours) || 4;
     const goalMin = Math.max(30, targetHours * 60);
-    const startMin = Math.max(0, Number(item.segment.startMin) || 0);
-    const endMin = Math.max(startMin, Number(item.segment.endMin) || startMin);
-    const durMin = Math.max(0, endMin - startMin);
-    const scaleMin = Math.max(goalMin, endMin);
+    const sMin = Math.max(0, Number(startMin) || 0);
+    const eMin = Math.max(sMin, Number(endMin) || sMin);
+    const durMin = Math.max(0, eMin - sMin);
+    const scaleMin = Math.max(goalMin, eMin);
 
-    const prevPct = clamp((startMin / scaleMin) * 100, 0, 100);
+    const prevPct = clamp((sMin / scaleMin) * 100, 0, 100);
     const currPct = clamp((durMin / scaleMin) * 100, 0, 100 - prevPct);
     const sharePct = ((durMin / goalMin) * 100).toFixed(1);
-    const hasPrev = startMin > 0.01;
-    const isOverflow = endMin > goalMin;
+    const hasPrev = sMin > 0.01;
+    const isOverflow = eMin > goalMin;
     const tick4hPct = isOverflow ? clamp((goalMin / scaleMin) * 100, 10, 92) : 0;
 
+    const prefix = isLive ? (isPaused ? '已暂停 · ' : '进行中 · ') : '';
     const leftText = hasPrev
-      ? `前序 ${formatCompactDuration(startMin)} · 本段 ${formatCompactDuration(durMin)}`
-      : `本段 ${formatCompactDuration(durMin)}`;
+      ? `${prefix}前序 ${formatCompactDuration(sMin)} · 本段 ${formatCompactDuration(durMin)}`
+      : `${prefix}本段 ${formatCompactDuration(durMin)}`;
     const rightText = `占 ${targetHours}h 的 ${sharePct}%`;
 
+    return { prevPct, currPct, hasPrev, isOverflow, tick4hPct, leftText, rightText };
+  }
+
+  function buildTaskTimelineHTML(item, liveStartMin = 0) {
+    const isLive = !item.done;
+    const startMin = isLive ? liveStartMin : Number(item.segment && item.segment.startMin) || 0;
+    const endMin = isLive
+      ? Math.max(getEffectiveMinutes(currentFaceId), liveStartMin)
+      : Number(item.segment && item.segment.endMin) || startMin;
+    const m = computeTaskTimelineMetrics(startMin, endMin, isLive);
+
     return `
-      <div class="task-timeline-wrap">
+      <div class="task-timeline-wrap" ${isLive ? `data-live="true" data-start-min="${startMin.toFixed(4)}"` : ''}>
         <div class="task-timeline-meta">
-          <span>${leftText}</span>
-          <span>${rightText}</span>
+          <span class="task-meta-left">${m.leftText}</span>
+          <span class="task-meta-right">${m.rightText}</span>
         </div>
         <div class="task-timeline-frame">
           <div class="task-timeline-track">
-            ${hasPrev ? `<div class="task-seg-prev" style="width:${prevPct.toFixed(2)}%"></div>` : ''}
-            <div class="task-seg-curr ${hasPrev ? 'has-prev' : ''}" style="left:${prevPct.toFixed(2)}%;width:${currPct.toFixed(2)}%"></div>
-            ${isOverflow ? `<div class="task-timeline-4h-tick" style="left:${tick4hPct.toFixed(2)}%"></div>` : ''}
+            <div class="task-seg-prev ${m.hasPrev ? '' : 'hidden'}" style="width:${m.prevPct.toFixed(2)}%"></div>
+            <div class="task-seg-curr ${m.hasPrev ? 'has-prev' : ''} ${isLive ? 'is-live' : ''}" style="left:${m.prevPct.toFixed(2)}%;width:${m.currPct.toFixed(2)}%"></div>
+            <div class="task-timeline-4h-tick ${m.isOverflow ? '' : 'hidden'}" style="left:${m.tick4hPct.toFixed(2)}%"></div>
           </div>
         </div>
       </div>
     `;
+  }
+
+  function updateLiveTaskTimelines() {
+    if (!publishedList) return;
+    const liveWraps = publishedList.querySelectorAll('.task-timeline-wrap[data-live="true"]');
+    if (!liveWraps.length) return;
+    const nowAccum = getEffectiveMinutes(currentFaceId);
+    liveWraps.forEach((wrap) => {
+      const startMin = Number(wrap.dataset.startMin) || 0;
+      const m = computeTaskTimelineMetrics(startMin, Math.max(nowAccum, startMin), true);
+      const leftEl = wrap.querySelector('.task-meta-left');
+      const rightEl = wrap.querySelector('.task-meta-right');
+      const prevEl = wrap.querySelector('.task-seg-prev');
+      const currEl = wrap.querySelector('.task-seg-curr');
+      const tickEl = wrap.querySelector('.task-timeline-4h-tick');
+      if (leftEl) leftEl.textContent = m.leftText;
+      if (rightEl) rightEl.textContent = m.rightText;
+      if (prevEl) {
+        prevEl.classList.toggle('hidden', !m.hasPrev);
+        prevEl.style.width = `${m.prevPct.toFixed(2)}%`;
+      }
+      if (currEl) {
+        currEl.classList.toggle('has-prev', m.hasPrev);
+        currEl.style.left = `${m.prevPct.toFixed(2)}%`;
+        currEl.style.width = `${m.currPct.toFixed(2)}%`;
+      }
+      if (tickEl) {
+        tickEl.classList.toggle('hidden', !m.isOverflow);
+        tickEl.style.left = `${m.tick4hPct.toFixed(2)}%`;
+      }
+    });
   }
 
   function renderPublishedTasks() {
@@ -829,6 +904,8 @@
       return;
     }
 
+    const livePrevEndMin = getCompletedEndMinForCurrentCycle(list);
+
     for (const item of list) {
       const li = document.createElement('li');
       li.className = `published-card ${item.done ? 'done' : ''}`;
@@ -838,11 +915,11 @@
           <span class="published-time">${escapeHTML(item.time)}</span>
         </div>
         <div class="published-body">${escapeHTML(item.text)}</div>
-        ${buildTaskTimelineHTML(item)}
         <div class="published-foot">
           <button type="button" class="card-action-btn delete-btn">删除</button>
           <button type="button" class="card-action-btn toggle-done">${item.done ? '已完成' : '标记完成'}</button>
         </div>
+        ${buildTaskTimelineHTML(item, livePrevEndMin)}
       `;
       li.querySelector('.toggle-done').addEventListener('click', () => {
         if (!item.done) {
@@ -922,6 +999,14 @@
     switched: false,
   };
 
+  // Arrow-rush zoom to the farthest horizon dawn glow -> reveals 智/勇/仁/净 from blur
+  const dawnRushTransition = {
+    active: false,
+    startMs: 0,
+    durationMs: 880,
+    opened: false,
+  };
+
   let tetraZoom = 1.0;
   let tetraZoomTarget = 1.0;
 
@@ -942,6 +1027,106 @@
     menuView.style.filter = '';
     faceScrollView.style.filter = '';
   }
+
+  // ================= DAWN RESULT SANCTUARY (智 / 勇 / 仁 / 净 预期结果交代) =================
+  function renderDawnInsights() {
+    const face = FACES[currentFaceId];
+    const list = insightsByFace[currentFaceId] || [];
+    const resultWord = face.result || '明';
+    dawnResultChar.textContent = resultWord;
+    const mins = getEffectiveMinutes(currentFaceId);
+    dawnResultMeta.textContent = `${face.name} · 当前周期已累积 ${formatCompactDuration(mins)}`;
+    dawnFormLabel.textContent = `通过这几个小时的「${face.shortTitle}」训练，你得到了怎样的「${resultWord}」？`;
+    dawnInsightInput.placeholder = `写下此刻你拿到的「${resultWord}」，对这场训练有一个交代……`;
+    dawnHistoryCount.textContent = `${list.length} 条`;
+
+    dawnHistoryList.innerHTML = '';
+    if (list.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'dawn-history-card';
+      empty.innerHTML = `<div class="dawn-history-body" style="opacity:0.55">尚未记录本次「${resultWord}」的所得交代，写下你抵达边界后看见的答案。</div>`;
+      dawnHistoryList.appendChild(empty);
+      return;
+    }
+
+    for (const item of list) {
+      const li = document.createElement('li');
+      li.className = 'dawn-history-card';
+      li.innerHTML = `
+        <div class="dawn-history-top">
+          <span>${escapeHTML(item.dateStr || item.time || '')}</span>
+          <span class="dawn-history-dur">训练 ${escapeHTML(item.duration || '0m')}</span>
+        </div>
+        <div class="dawn-history-body">${escapeHTML(item.text)}</div>
+        <div class="dawn-history-foot">
+          <button type="button" class="card-action-btn delete-btn">删除</button>
+        </div>
+      `;
+      li.querySelector('.delete-btn').addEventListener('click', () => {
+        insightsByFace[currentFaceId] = (insightsByFace[currentFaceId] || []).filter((it) => it.id !== item.id);
+        saveJSON(STORAGE_KEYS.INSIGHTS, insightsByFace);
+        renderDawnInsights();
+        scheduleCloudSync();
+      });
+      dawnHistoryList.appendChild(li);
+    }
+  }
+
+  function openDawnResultView() {
+    renderDawnInsights();
+    dawnResultView.classList.remove('hidden', 'is-open', 'is-revealed');
+    dawnResultView.setAttribute('aria-hidden', 'false');
+    requestAnimationFrame(() => {
+      dawnResultView.classList.add('is-open');
+      setTimeout(() => {
+        dawnResultView.classList.add('is-revealed');
+      }, 120);
+    });
+  }
+
+  function closeDawnResultView() {
+    dawnRushTransition.active = false;
+    dawnResultView.classList.remove('is-revealed', 'is-open');
+    dawnResultView.setAttribute('aria-hidden', 'true');
+    clearUnfoldOverlayStyles();
+    setTimeout(() => {
+      if (!dawnResultView.classList.contains('is-open')) {
+        dawnResultView.classList.add('hidden');
+      }
+    }, 360);
+  }
+
+  btnHorizonDawn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (currentFaceId === 'tetra' || dawnRushTransition.active || enterTransition.active) return;
+    dawnRushTransition.active = true;
+    dawnRushTransition.startMs = performance.now();
+    dawnRushTransition.opened = false;
+  });
+
+  btnCloseDawn.addEventListener('click', closeDawnResultView);
+
+  dawnInsightForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = dawnInsightInput.value.trim();
+    if (!text) return;
+    const face = FACES[currentFaceId];
+    const now = new Date();
+    const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const duration = formatCompactDuration(getEffectiveMinutes(currentFaceId));
+    insightsByFace[currentFaceId] = insightsByFace[currentFaceId] || [];
+    insightsByFace[currentFaceId].unshift({
+      id: Date.now(),
+      text,
+      dateStr,
+      duration,
+    });
+    saveJSON(STORAGE_KEYS.INSIGHTS, insightsByFace);
+    dawnInsightInput.value = '';
+    renderDawnInsights();
+    scheduleCloudSync();
+    showToast(`已铭记本次所得之「${face.result || '明'}」`);
+  });
 
   function beginTetraSpaceTransition(x, y) {
     if (enterTransition.active || tetraSpaceTransition.active) return;
@@ -978,6 +1163,9 @@
     const face = FACES[faceId];
     farChar.textContent = face.boundary;
     standingChar.textContent = face.stand;
+    if (!dawnResultView.classList.contains('hidden')) {
+      closeDawnResultView();
+    }
 
     if (resetCam) {
       faceCam.yaw = 0;
@@ -1420,6 +1608,7 @@
       settings,
       tasksByFace,
       overviewsByFace,
+      insightsByFace,
       accumStore,
       session: {
         activeFaceId: currentFaceId,
@@ -1452,6 +1641,10 @@
     for (const id of ALL_FACES) {
       if (overviews[id] && String(overviews[id]).trim()) return false;
     }
+    const insights = snap.insightsByFace || {};
+    for (const id of ALL_FACES) {
+      if (Array.isArray(insights[id]) && insights[id].length > 0) return false;
+    }
     const overrides = (snap.accumStore && snap.accumStore.manualOverride) || {};
     for (const id of ALL_FACES) {
       if (overrides[id]) return false;
@@ -1465,6 +1658,7 @@
       settings,
       tasksByFace,
       overviewsByFace,
+      insightsByFace,
       accumStore,
     });
   }
@@ -1491,6 +1685,12 @@
     if (remote.overviewsByFace && typeof remote.overviewsByFace === 'object') {
       overviewsByFace = remote.overviewsByFace;
       saveJSON(STORAGE_KEYS.OVERVIEWS, overviewsByFace);
+    }
+
+    if (remote.insightsByFace && typeof remote.insightsByFace === 'object') {
+      insightsByFace = remote.insightsByFace;
+      saveJSON(STORAGE_KEYS.INSIGHTS, insightsByFace);
+      if (!dawnResultView.classList.contains('hidden')) renderDawnInsights();
     }
 
     if (remote.accumStore && remote.accumStore.minutes) {
@@ -1938,10 +2138,11 @@
     ];
   }
 
-  function renderFaceScene(nowSec, unfoldP = 1) {
+  function renderFaceScene(nowSec, unfoldP = 1, rushP = 0) {
     const ctx = faceCtx;
     const pal = FACES[currentFaceId].palette;
     const isUnfolding = unfoldP < 0.999;
+    const isRushing = rushP > 0.001;
 
     if (!facePtr.down) {
       faceCam.yaw += faceCam.vx;
@@ -1962,20 +2163,41 @@
     farFloat.y += farFloat.vy;
 
     const hoverX = Math.sin(nowSec * 0.75) * 2.2;
-    const hoverY = Math.sin(nowSec * 1.18) * 5.0;
-    const tiltDeg = clamp(farFloat.vx * 0.52, -4.2, 4.2);
-    farChar.style.transform = `translate3d(${(farFloat.x + hoverX).toFixed(2)}px, ${(farFloat.y + hoverY).toFixed(2)}px, 0) rotate(${tiltDeg.toFixed(2)}deg)`;
+    const hoverY = Math.sin(nowSec * 1.18) * 5.2;
+    const tiltZ = clamp(farFloat.vx * 0.35, -3.2, 3.2);
+    const tiltY = clamp(-farFloat.x * 0.22 - farFloat.vx * 1.1, -18, 18);
+    const tiltX = clamp(6 + (faceCam.pitch - 0.04) * 22 + farFloat.vy * 0.8, -10, 18);
+    farChar.style.transform = `translate3d(${(farFloat.x + hoverX).toFixed(2)}px, ${(farFloat.y + hoverY).toFixed(2)}px, 0) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) rotateZ(${tiltZ.toFixed(2)}deg)`;
+
+    // Clean, crisp subtle depth shadow that shifts softly with 3D perspective angle (no thick extrusion or halo)
+    const shX = clamp(-tiltY * 0.22, -4, 4);
+    farChar.style.textShadow = `${shX.toFixed(2)}px 8px 18px rgba(24, 52, 44, 0.24)`;
 
     // During unfold (0 -> 1): inner tetrahedron face tilts down and opens into the boundless ground
+    // During dawn arrow-rush (rushP 0 -> 1): camera shoots straight toward the farthest horizon glow
     const invU = 1 - unfoldP;
-    const effPitch = faceCam.pitch + invU * 0.54;
-    const horizonY = height * (0.715 + invU * 0.22);
+    const rushEase = rushP * rushP * (3 - 2 * rushP);
+    const effPitch = faceCam.pitch + invU * 0.54 - rushEase * 0.14;
+    const horizonY = height * (0.715 + invU * 0.22 + rushEase * 0.32);
     const edgeY = horizonY + 14;
-    const ctrlY = horizonY - 28 * unfoldP;
-    const farY = clamp(height * (0.04 + effPitch * 0.36), -height * 0.14, horizonY - 110);
-    const depthScale = (horizonY - farY) * (112 - effPitch * 44) * (0.45 + 0.55 * unfoldP);
+    const ctrlY = horizonY - 28 * unfoldP * (1 - rushEase);
+    const farY = clamp(height * (0.105 + effPitch * 0.36 + rushEase * 0.24), -height * 0.08, horizonY - 90);
+    const depthScale = (horizonY - farY) * (112 - effPitch * 44) * (0.45 + 0.55 * unfoldP) * (1 + rushEase * 1.45);
 
-    if (isUnfolding) {
+    // Exact Y coordinate of the farthest vanishing edge of the green perspective grid (extent = 3800)
+    const gridFarEdgeY = farY + depthScale / 3800;
+
+    // Position the clickable dawn hotspot right over the pre-dawn horizon glow
+    btnHorizonDawn.style.top = `${gridFarEdgeY.toFixed(1)}px`;
+
+    if (isRushing) {
+      const fadeOut = clamp(1 - rushEase * 1.45, 0, 1);
+      farCharWrap.style.opacity = fadeOut.toFixed(3);
+      farCharWrap.style.transform = `translate(-50%, ${(rushEase * 160).toFixed(1)}px) scale(${(1 + rushEase * 1.4).toFixed(3)})`;
+      standingWrap.style.opacity = clamp(1 - rushEase * 2.2, 0, 1).toFixed(3);
+      standingWrap.style.transform = `translate(-50%, ${(6 + rushEase * 140).toFixed(1)}px) scale(${(1 + rushEase * 0.8).toFixed(3)})`;
+      faceFooter.style.opacity = clamp(1 - rushEase * 2.4, 0, 1).toFixed(3);
+    } else if (isUnfolding) {
       const uiAlpha = clamp((unfoldP - 0.22) / 0.78, 0, 1);
       farCharWrap.style.opacity = uiAlpha.toFixed(3);
       farCharWrap.style.transform = `translate(-50%, ${(invU * 34).toFixed(1)}px) scale(${(0.86 + 0.14 * unfoldP).toFixed(3)})`;
@@ -2004,13 +2226,14 @@
 
     const step = 190;
     const extent = 3800;
+    const rushShift = isRushing ? (rushP * rushP * 1900) % step : 0;
     ctx.lineWidth = 0.95;
 
     for (let v = -extent; v <= extent; v += step) {
       const isMajor = Math.round(v / step) % 2 === 0;
       ctx.strokeStyle = isMajor ? 'rgba(255, 255, 255, 0.21)' : 'rgba(255, 255, 255, 0.11)';
 
-      const segX = clipAndProjectPlaneSeg(-extent, v, extent, v, faceCam.yaw, farY, depthScale);
+      const segX = clipAndProjectPlaneSeg(-extent, v - rushShift, extent, v - rushShift, faceCam.yaw, farY, depthScale);
       if (segX) {
         ctx.beginPath();
         ctx.moveTo(segX[0].x, segX[0].y);
@@ -2035,6 +2258,87 @@
     ctx.fillStyle = depthVeil;
     ctx.fillRect(0, 0, width, veilBottom);
 
+    // Pre-dawn horizon light (曙光: sun still below the dark horizon, gentle first light seeping behind 智/勇/仁/净)
+    if (gridFarEdgeY > 0 && gridFarEdgeY < edgeY) {
+      const dawnBreath = 0.88 + 0.12 * Math.sin(nowSec * 0.65);
+
+      ctx.save();
+      // Clip to the sky above the farthest grid horizon so the dawn rises only from behind the horizon
+      ctx.beginPath();
+      ctx.rect(0, 0, width, gridFarEdgeY + 2);
+      ctx.clip();
+
+      // Broad soft pre-dawn sky blush
+      const wideDawn = ctx.createRadialGradient(
+        width * 0.5, gridFarEdgeY + 8, 4,
+        width * 0.5, gridFarEdgeY + 8, width * 0.48
+      );
+      wideDawn.addColorStop(0, `rgba(255, 242, 212, ${(0.24 * dawnBreath).toFixed(3)})`);
+      wideDawn.addColorStop(0.32, `rgba(214, 232, 218, ${(0.14 * dawnBreath).toFixed(3)})`);
+      wideDawn.addColorStop(0.68, `rgba(126, 178, 158, ${(0.05 * dawnBreath).toFixed(3)})`);
+      wideDawn.addColorStop(1, 'rgba(61, 97, 89, 0)');
+      ctx.fillStyle = wideDawn;
+      ctx.fillRect(0, Math.max(0, gridFarEdgeY - width * 0.5), width, width * 0.5 + 4);
+
+      // Tighter warm rim right where the unseen sun is about to break the horizon
+      const rushGlowMul = 1 + rushEase * 2.4;
+      const coreDawn = ctx.createRadialGradient(
+        width * 0.5, gridFarEdgeY + 2, 1,
+        width * 0.5, gridFarEdgeY + 2, 58 * rushGlowMul
+      );
+      coreDawn.addColorStop(0, `rgba(255, 248, 226, ${clamp(0.38 * dawnBreath + rushEase * 0.58, 0, 0.96).toFixed(3)})`);
+      coreDawn.addColorStop(0.45, `rgba(246, 234, 204, ${clamp(0.15 * dawnBreath + rushEase * 0.42, 0, 0.72).toFixed(3)})`);
+      coreDawn.addColorStop(1, 'rgba(246, 232, 200, 0)');
+      ctx.fillStyle = coreDawn;
+      ctx.fillRect(0, 0, width, gridFarEdgeY + 4);
+      ctx.restore();
+
+      // Arrow-rush speed light rays streaming outward from the horizon dawn point
+      if (isRushing) {
+        ctx.save();
+        const rayAlpha = Math.sin(rushP * Math.PI) * 0.34;
+        ctx.strokeStyle = `rgba(255, 252, 240, ${rayAlpha.toFixed(3)})`;
+        ctx.lineWidth = 1.2;
+        for (let i = 0; i < 16; i++) {
+          const ang = (i / 16) * Math.PI * 2;
+          const r1 = 22 + rushEase * 30;
+          const r2 = 120 + rushEase * 420;
+          ctx.beginPath();
+          ctx.moveTo(width * 0.5 + Math.cos(ang) * r1, gridFarEdgeY + Math.sin(ang) * r1);
+          ctx.lineTo(width * 0.5 + Math.cos(ang) * r2, gridFarEdgeY + Math.sin(ang) * r2);
+          ctx.stroke();
+        }
+        // Brightening dawn arrival veil
+        if (rushP > 0.35) {
+          const arrivalAlpha = clamp((rushP - 0.35) / 0.65, 0, 1);
+          const arrivalBloom = ctx.createRadialGradient(
+            width * 0.5, gridFarEdgeY, 10,
+            width * 0.5, gridFarEdgeY, width * (0.6 + arrivalAlpha * 1.1)
+          );
+          arrivalBloom.addColorStop(0, `rgba(255, 252, 242, ${(arrivalAlpha * 0.92).toFixed(3)})`);
+          arrivalBloom.addColorStop(0.55, `rgba(222, 238, 226, ${(arrivalAlpha * 0.68).toFixed(3)})`);
+          arrivalBloom.addColorStop(1, `rgba(134, 187, 164, ${(arrivalAlpha * 0.38).toFixed(3)})`);
+          ctx.fillStyle = arrivalBloom;
+          ctx.fillRect(0, 0, width, height);
+        }
+        ctx.restore();
+      }
+
+      // Whisper-thin horizon boundary line catching the faint dawn at the center
+      const hLineGrad = ctx.createLinearGradient(0, gridFarEdgeY, width, gridFarEdgeY);
+      hLineGrad.addColorStop(0, 'rgba(255, 250, 238, 0.02)');
+      hLineGrad.addColorStop(0.35, 'rgba(255, 248, 230, 0.11)');
+      hLineGrad.addColorStop(0.5, `rgba(255, 246, 224, ${(0.32 * dawnBreath).toFixed(3)})`);
+      hLineGrad.addColorStop(0.65, 'rgba(255, 248, 230, 0.11)');
+      hLineGrad.addColorStop(1, 'rgba(255, 250, 238, 0.02)');
+      ctx.strokeStyle = hLineGrad;
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(0, gridFarEdgeY);
+      ctx.lineTo(width, gridFarEdgeY);
+      ctx.stroke();
+    }
+
     for (const m of skyMotes) {
       const relAngle = Math.atan2(Math.sin(m.angle - faceCam.yaw), Math.cos(m.angle - faceCam.yaw));
       if (Math.abs(relAngle) > 0.95) continue;
@@ -2047,6 +2351,7 @@
       ctx.arc(sx, sy, m.size, 0, Math.PI * 2);
       ctx.fill();
     }
+
     ctx.restore();
     ctx.globalAlpha = 1;
 
@@ -2445,9 +2750,20 @@
 
     let diveProgress = 0;
     let unfoldProgress = 1;
+    let rushProgress = 0;
     let tetraLightPoint = null;
 
-    if (enterTransition.active) {
+    if (dawnRushTransition.active) {
+      const rawT = clamp((performance.now() - dawnRushTransition.startMs) / dawnRushTransition.durationMs, 0, 1);
+      rushProgress = rawT;
+      if (rawT >= 0.7 && !dawnRushTransition.opened) {
+        dawnRushTransition.opened = true;
+        openDawnResultView();
+      }
+      if (rawT >= 1) {
+        dawnRushTransition.active = false;
+      }
+    } else if (enterTransition.active) {
       const rawT = clamp((performance.now() - enterTransition.startMs) / enterTransition.durationMs, 0, 1);
       if (rawT < 0.42) {
         diveProgress = easeInCubic(rawT / 0.42);
@@ -2509,7 +2825,7 @@
           lightPoint: tetraLightPoint,
         });
       } else {
-        renderFaceScene(ts * 0.001, unfoldProgress);
+        renderFaceScene(ts * 0.001, unfoldProgress, rushProgress);
       }
     } else {
       renderMenuScene(dtSec, ts * 0.001, diveProgress, tetraLightPoint);
