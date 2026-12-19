@@ -1841,17 +1841,24 @@ input[type="number"] {
     mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.05) 0px, rgba(0, 0, 0, 0.28) 28px, rgba(0, 0, 0, 1) 66px);
     -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.05) 0px, rgba(0, 0, 0, 0.28) 28px, rgba(0, 0, 0, 1) 66px);
   }
+  /* Push all top buttons, toasts, titles & sheet headers cleanly below iOS 26's native top status-bar blur (~94px) */
   .tetra-logo-btn {
-    top: calc(env(safe-area-inset-top, 44px) + 12px);
+    top: calc(env(safe-area-inset-top, 44px) + 34px);
   }
   .menu-top-bar {
-    top: calc(env(safe-area-inset-top, 44px) + 12px);
+    top: calc(env(safe-area-inset-top, 44px) + 34px);
+  }
+  .toast {
+    top: calc(env(safe-area-inset-top, 44px) + 38px);
   }
   .dawn-back-btn {
-    top: calc(env(safe-area-inset-top, 44px) + 12px);
+    top: calc(env(safe-area-inset-top, 44px) + 34px);
   }
   .dawn-result-scroll {
-    padding-top: calc(env(safe-area-inset-top, 44px) + 66px);
+    padding-top: calc(env(safe-area-inset-top, 44px) + 92px);
+  }
+  .face-tasks-section {
+    padding-top: calc(env(safe-area-inset-top, 44px) + 44px);
   }
   .menu-bottom-info {
     bottom: max(28px, calc(16px + env(safe-area-inset-bottom, 0px)));
@@ -1860,7 +1867,7 @@ input[type="number"] {
     bottom: max(4.5%, calc(14px + env(safe-area-inset-bottom, 0px)));
   }
   .sheet-panel {
-    max-height: calc(100% - env(safe-area-inset-top, 0px) - 24px);
+    max-height: calc(100% - env(safe-area-inset-top, 44px) - 44px);
     padding-bottom: max(28px, calc(18px + env(safe-area-inset-bottom, 0px)));
   }
 }
