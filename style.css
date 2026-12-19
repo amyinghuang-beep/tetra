@@ -1800,18 +1800,14 @@ input[type="number"] {
     top: 0;
     left: 0;
     right: 0;
-    height: calc(env(safe-area-inset-top, 44px) + 26px);
+    height: env(safe-area-inset-top, 54px);
     z-index: 43;
     pointer-events: none;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    background: linear-gradient(to bottom, rgba(42, 68, 61, 0.16) 0%, rgba(42, 68, 61, 0) 100%);
-    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.85) 38%, rgba(0, 0, 0, 0.25) 72%, rgba(0, 0, 0, 0) 100%);
-    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.85) 38%, rgba(0, 0, 0, 0.25) 72%, rgba(0, 0, 0, 0) 100%);
-  }
-  body[data-view="menu"] .top-progressive-blur,
-  body[data-face="tetra"] .top-progressive-blur {
-    background: linear-gradient(to bottom, rgba(248, 241, 223, 0.26) 0%, rgba(248, 241, 223, 0) 100%);
+    background: transparent;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.9) 55%, rgba(0, 0, 0, 0) 100%);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.9) 55%, rgba(0, 0, 0, 0) 100%);
   }
   html,
   body {
@@ -1842,16 +1838,16 @@ input[type="number"] {
     display: none;
   }
   .tetra-logo-btn {
-    top: calc(env(safe-area-inset-top, 0px) + 18px);
+    top: calc(env(safe-area-inset-top, 44px) + 12px);
   }
   .menu-top-bar {
-    top: calc(env(safe-area-inset-top, 0px) + 18px);
+    top: calc(env(safe-area-inset-top, 44px) + 12px);
   }
   .dawn-back-btn {
-    top: calc(env(safe-area-inset-top, 0px) + 18px);
+    top: calc(env(safe-area-inset-top, 44px) + 12px);
   }
   .dawn-result-scroll {
-    padding-top: calc(env(safe-area-inset-top, 0px) + 74px);
+    padding-top: calc(env(safe-area-inset-top, 44px) + 66px);
   }
   .menu-bottom-info {
     bottom: max(28px, calc(16px + env(safe-area-inset-bottom, 0px)));
