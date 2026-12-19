@@ -491,6 +491,11 @@
   const lotusStepsChecklist = document.getElementById('lotus-steps-checklist');
   const alarmGoalDesc = document.getElementById('alarm-goal-desc');
   const toastEl = document.getElementById('toast');
+  const metaThemeColor = document.getElementById('meta-theme-color');
+
+  function syncThemeColor(color) {
+    if (metaThemeColor) metaThemeColor.setAttribute('content', color);
+  }
 
   // ================= TIME & 24H CYCLE LOGIC =================
   function ensureCycleFresh() {
@@ -1378,6 +1383,7 @@
     faceScrollView.classList.add('active');
     menuView.classList.remove('active');
     menuView.classList.remove('is-diving');
+    syncThemeColor(faceId === 'tetra' ? '#f8f1df' : '#3d6159');
     renderOverview();
     renderPublishedTasks();
     syncPauseUI();
@@ -1406,6 +1412,7 @@
     faceScrollView.classList.remove('active');
     menuView.classList.remove('is-diving');
     menuView.classList.add('active');
+    syncThemeColor('#f8f1df');
     renderMenuDots();
     updateBars();
   }
