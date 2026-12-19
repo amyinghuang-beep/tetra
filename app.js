@@ -7,6 +7,8 @@
     ACCUM: 'tetra_space_accum_v4',
     OVERVIEWS: 'tetra_space_overviews_v1',
     INSIGHTS: 'tetra_space_insights_v1',
+    BOUNDARY_NOTES: 'tetra_space_boundary_notes_v1',
+    STAND_NOTES: 'tetra_space_stand_notes_v1',
     SYNC_META: 'tetra_space_sync_meta_v1',
   };
 
@@ -183,6 +185,22 @@
   });
 
   let insightsByFace = loadJSON(STORAGE_KEYS.INSIGHTS, {
+    zhen: [],
+    mei: [],
+    shan: [],
+    han: [],
+    tetra: [],
+  });
+
+  let boundaryNotesByFace = loadJSON(STORAGE_KEYS.BOUNDARY_NOTES, {
+    zhen: [],
+    mei: [],
+    shan: [],
+    han: [],
+    tetra: [],
+  });
+
+  let standNotesByFace = loadJSON(STORAGE_KEYS.STAND_NOTES, {
     zhen: [],
     mei: [],
     shan: [],
@@ -405,6 +423,7 @@
   const dawnFormLabel = document.getElementById('dawn-form-label');
   const dawnInsightForm = document.getElementById('dawn-insight-form');
   const dawnInsightInput = document.getElementById('dawn-insight-input');
+  const dawnHistoryTitle = document.getElementById('dawn-history-title');
   const dawnHistoryCount = document.getElementById('dawn-history-count');
   const dawnHistoryList = document.getElementById('dawn-history-list');
   const farChar = document.getElementById('far-char');
@@ -412,10 +431,6 @@
   const farCharWrap = document.querySelector('.far-char-wrap');
   const standingWrap = document.querySelector('.standing-wrap');
   const faceFooter = document.querySelector('.face-footer');
-
-  const overviewDisplay = document.getElementById('overview-display');
-  const overviewEditor = document.getElementById('overview-editor');
-  const btnEditOverview = document.getElementById('btn-edit-overview');
 
   const faceProgressShell = document.getElementById('face-progress-shell');
   const faceProgressFrame = document.getElementById('face-progress-frame');
@@ -720,65 +735,8 @@
     }
   });
 
-  // ================= SPACE OVERVIEW (综述区: inline borderless editing) =================
-  let isEditingOverview = false;
-
-  function renderOverview() {
-    const text = (overviewsByFace[currentFaceId] || '').trim();
-    if (text) {
-      overviewDisplay.textContent = overviewsByFace[currentFaceId];
-      overviewDisplay.classList.remove('is-empty');
-    } else {
-      overviewDisplay.textContent = '在此留白，写下这一空间的综述……';
-      overviewDisplay.classList.add('is-empty');
-    }
-    overviewEditor.value = overviewsByFace[currentFaceId] || '';
-    if (isEditingOverview) setOverviewEditing(false, false);
-  }
-
-  function setOverviewEditing(editing, save = true) {
-    isEditingOverview = editing;
-    if (editing) {
-      overviewEditor.value = overviewsByFace[currentFaceId] || '';
-      overviewDisplay.classList.add('hidden');
-      overviewEditor.classList.remove('hidden');
-      btnEditOverview.textContent = '完成';
-      overviewEditor.focus();
-      overviewEditor.setSelectionRange(overviewEditor.value.length, overviewEditor.value.length);
-    } else {
-      if (save) {
-        overviewsByFace[currentFaceId] = overviewEditor.value;
-        saveJSON(STORAGE_KEYS.OVERVIEWS, overviewsByFace);
-        scheduleCloudSync();
-      }
-      overviewEditor.classList.add('hidden');
-      overviewDisplay.classList.remove('hidden');
-      btnEditOverview.textContent = '编辑';
-      const text = (overviewsByFace[currentFaceId] || '').trim();
-      if (text) {
-        overviewDisplay.textContent = overviewsByFace[currentFaceId];
-        overviewDisplay.classList.remove('is-empty');
-      } else {
-        overviewDisplay.textContent = '在此留白，写下这一空间的综述……';
-        overviewDisplay.classList.add('is-empty');
-      }
-    }
-  }
-
-  btnEditOverview.addEventListener('click', () => {
-    if (isEditingOverview) {
-      setOverviewEditing(false, true);
-      showToast('综述已保存');
-    } else {
-      setOverviewEditing(true, false);
-    }
-  });
-
-  overviewEditor.addEventListener('input', () => {
-    overviewsByFace[currentFaceId] = overviewEditor.value;
-    saveJSON(STORAGE_KEYS.OVERVIEWS, overviewsByFace);
-    scheduleCloudSync();
-  });
+  const isEditingOverview = false;
+  function renderOverview() {}
 
   // ================= LONG-PAGE NEXT-SPACE COMPOSER (3 4 5 7 8) =================
   levelSelector.addEventListener('click', (e) => {
@@ -1028,23 +986,73 @@
     faceScrollView.style.filter = '';
   }
 
-  // ================= DAWN RESULT SANCTUARY (智 / 勇 / 仁 / 净 预期结果交代) =================
+  // ================= SANCTUARY MODAL (智勇仁净 / 真美善酣 / 观信化恒) =================
+  let sanctuaryMode = 'result'; // 'result' | 'boundary' | 'stand'
+
+  function getSanctuaryConfig(mode, face) {
+    const mins = getEffectiveMinutes(currentFaceId);
+    if (mode === 'boundary') {
+      const w = face.boundary;
+      return {
+        char: w,
+        meta: `${face.name} · 边界与预测模型`,
+        label: `最「${w}」的是什么样的？`,
+        placeholder: `写下你心中「最${w}」的模样、标准与边界……`,
+        historyTitle: `关于「最${w}」的记录`,
+        emptyText: `尚未写下关于「最${w}」的思考，试着描绘它最本真的模样。`,
+        toast: `已记录关于「最${w}」的思考`,
+        storeObj: boundaryNotesByFace,
+        storageKey: STORAGE_KEYS.BOUNDARY_NOTES,
+        showDur: false,
+      };
+    }
+    if (mode === 'stand') {
+      const w = face.stand;
+      return {
+        char: w,
+        meta: `${face.name} · 站位与心法`,
+        label: `怎么样叫做「${w}」？`,
+        placeholder: `写下你关于「${w}」的想法、路径与体悟……`,
+        historyTitle: `关于「${w}」的记录`,
+        emptyText: `尚未写下关于「${w}」的思考，写下你如何站在这里。`,
+        toast: `已记录关于「${w}」的想法`,
+        storeObj: standNotesByFace,
+        storageKey: STORAGE_KEYS.STAND_NOTES,
+        showDur: false,
+      };
+    }
+    const w = face.result || '明';
+    return {
+      char: w,
+      meta: `${face.name} · 当前周期已累积 ${formatCompactDuration(mins)}`,
+      label: `通过这几个小时的「${face.shortTitle}」训练，你得到了怎样的「${w}」？`,
+      placeholder: `写下此刻你拿到的「${w}」，对这场训练有一个交代……`,
+      historyTitle: '历次所得交代',
+      emptyText: `尚未记录本次「${w}」的所得交代，写下你抵达边界后看见的答案。`,
+      toast: `已铭记本次所得之「${w}」`,
+      storeObj: insightsByFace,
+      storageKey: STORAGE_KEYS.INSIGHTS,
+      showDur: true,
+    };
+  }
+
   function renderDawnInsights() {
     const face = FACES[currentFaceId];
-    const list = insightsByFace[currentFaceId] || [];
-    const resultWord = face.result || '明';
-    dawnResultChar.textContent = resultWord;
-    const mins = getEffectiveMinutes(currentFaceId);
-    dawnResultMeta.textContent = `${face.name} · 当前周期已累积 ${formatCompactDuration(mins)}`;
-    dawnFormLabel.textContent = `通过这几个小时的「${face.shortTitle}」训练，你得到了怎样的「${resultWord}」？`;
-    dawnInsightInput.placeholder = `写下此刻你拿到的「${resultWord}」，对这场训练有一个交代……`;
+    const cfg = getSanctuaryConfig(sanctuaryMode, face);
+    const list = cfg.storeObj[currentFaceId] || [];
+
+    dawnResultChar.textContent = cfg.char;
+    dawnResultMeta.textContent = cfg.meta;
+    dawnFormLabel.textContent = cfg.label;
+    dawnInsightInput.placeholder = cfg.placeholder;
+    if (dawnHistoryTitle) dawnHistoryTitle.textContent = cfg.historyTitle;
     dawnHistoryCount.textContent = `${list.length} 条`;
 
     dawnHistoryList.innerHTML = '';
     if (list.length === 0) {
       const empty = document.createElement('li');
       empty.className = 'dawn-history-card';
-      empty.innerHTML = `<div class="dawn-history-body" style="opacity:0.55">尚未记录本次「${resultWord}」的所得交代，写下你抵达边界后看见的答案。</div>`;
+      empty.innerHTML = `<div class="dawn-history-body" style="opacity:0.55">${escapeHTML(cfg.emptyText)}</div>`;
       dawnHistoryList.appendChild(empty);
       return;
     }
@@ -1055,7 +1063,7 @@
       li.innerHTML = `
         <div class="dawn-history-top">
           <span>${escapeHTML(item.dateStr || item.time || '')}</span>
-          <span class="dawn-history-dur">训练 ${escapeHTML(item.duration || '0m')}</span>
+          ${cfg.showDur ? `<span class="dawn-history-dur">训练 ${escapeHTML(item.duration || '0m')}</span>` : ''}
         </div>
         <div class="dawn-history-body">${escapeHTML(item.text)}</div>
         <div class="dawn-history-foot">
@@ -1063,8 +1071,8 @@
         </div>
       `;
       li.querySelector('.delete-btn').addEventListener('click', () => {
-        insightsByFace[currentFaceId] = (insightsByFace[currentFaceId] || []).filter((it) => it.id !== item.id);
-        saveJSON(STORAGE_KEYS.INSIGHTS, insightsByFace);
+        cfg.storeObj[currentFaceId] = (cfg.storeObj[currentFaceId] || []).filter((it) => it.id !== item.id);
+        saveJSON(cfg.storageKey, cfg.storeObj);
         renderDawnInsights();
         scheduleCloudSync();
       });
@@ -1072,7 +1080,9 @@
     }
   }
 
-  function openDawnResultView() {
+  function openDawnResultView(mode = 'result') {
+    sanctuaryMode = mode;
+    dawnInsightInput.value = '';
     renderDawnInsights();
     dawnResultView.classList.remove('hidden', 'is-open', 'is-revealed');
     dawnResultView.setAttribute('aria-hidden', 'false');
@@ -1104,6 +1114,18 @@
     dawnRushTransition.opened = false;
   });
 
+  farChar.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (currentFaceId === 'tetra' || dawnRushTransition.active || enterTransition.active) return;
+    openDawnResultView('boundary');
+  });
+
+  standingChar.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (currentFaceId === 'tetra' || dawnRushTransition.active || enterTransition.active) return;
+    openDawnResultView('stand');
+  });
+
   btnCloseDawn.addEventListener('click', closeDawnResultView);
 
   dawnInsightForm.addEventListener('submit', (e) => {
@@ -1111,21 +1133,22 @@
     const text = dawnInsightInput.value.trim();
     if (!text) return;
     const face = FACES[currentFaceId];
+    const cfg = getSanctuaryConfig(sanctuaryMode, face);
     const now = new Date();
     const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const duration = formatCompactDuration(getEffectiveMinutes(currentFaceId));
-    insightsByFace[currentFaceId] = insightsByFace[currentFaceId] || [];
-    insightsByFace[currentFaceId].unshift({
+    cfg.storeObj[currentFaceId] = cfg.storeObj[currentFaceId] || [];
+    cfg.storeObj[currentFaceId].unshift({
       id: Date.now(),
       text,
       dateStr,
       duration,
     });
-    saveJSON(STORAGE_KEYS.INSIGHTS, insightsByFace);
+    saveJSON(cfg.storageKey, cfg.storeObj);
     dawnInsightInput.value = '';
     renderDawnInsights();
     scheduleCloudSync();
-    showToast(`已铭记本次所得之「${face.result || '明'}」`);
+    showToast(cfg.toast);
   });
 
   function beginTetraSpaceTransition(x, y) {
@@ -1609,6 +1632,8 @@
       tasksByFace,
       overviewsByFace,
       insightsByFace,
+      boundaryNotesByFace,
+      standNotesByFace,
       accumStore,
       session: {
         activeFaceId: currentFaceId,
@@ -1645,6 +1670,14 @@
     for (const id of ALL_FACES) {
       if (Array.isArray(insights[id]) && insights[id].length > 0) return false;
     }
+    const bNotes = snap.boundaryNotesByFace || {};
+    for (const id of ALL_FACES) {
+      if (Array.isArray(bNotes[id]) && bNotes[id].length > 0) return false;
+    }
+    const sNotes = snap.standNotesByFace || {};
+    for (const id of ALL_FACES) {
+      if (Array.isArray(sNotes[id]) && sNotes[id].length > 0) return false;
+    }
     const overrides = (snap.accumStore && snap.accumStore.manualOverride) || {};
     for (const id of ALL_FACES) {
       if (overrides[id]) return false;
@@ -1659,6 +1692,8 @@
       tasksByFace,
       overviewsByFace,
       insightsByFace,
+      boundaryNotesByFace,
+      standNotesByFace,
       accumStore,
     });
   }
@@ -1690,8 +1725,19 @@
     if (remote.insightsByFace && typeof remote.insightsByFace === 'object') {
       insightsByFace = remote.insightsByFace;
       saveJSON(STORAGE_KEYS.INSIGHTS, insightsByFace);
-      if (!dawnResultView.classList.contains('hidden')) renderDawnInsights();
     }
+
+    if (remote.boundaryNotesByFace && typeof remote.boundaryNotesByFace === 'object') {
+      boundaryNotesByFace = remote.boundaryNotesByFace;
+      saveJSON(STORAGE_KEYS.BOUNDARY_NOTES, boundaryNotesByFace);
+    }
+
+    if (remote.standNotesByFace && typeof remote.standNotesByFace === 'object') {
+      standNotesByFace = remote.standNotesByFace;
+      saveJSON(STORAGE_KEYS.STAND_NOTES, standNotesByFace);
+    }
+
+    if (!dawnResultView.classList.contains('hidden')) renderDawnInsights();
 
     if (remote.accumStore && remote.accumStore.minutes) {
       accumStore = remote.accumStore;

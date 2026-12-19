@@ -14,7 +14,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=27" />
+  <link rel="stylesheet" href="style.css?v=28" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -50,14 +50,14 @@
             aria-label="抵达地平线曙光，记录所得智勇仁净"
           ></button>
 
-          <!-- Distant Boundary Character (真 / 美 / 善 / 酣 / 四) -->
-          <div class="far-char-wrap" aria-hidden="true">
-            <div class="far-char" id="far-char">真</div>
+          <!-- Distant Boundary Character (真 / 美 / 善 / 酣 — clickable to define 最真/最美/最善/最酣) -->
+          <div class="far-char-wrap">
+            <div class="far-char" id="far-char" role="button" tabindex="0" title="点击记录：最真/最美/最善/最酣是什么样的">真</div>
           </div>
 
-          <!-- Standing Grounded Character (观 / 信 / 化 / 恒 / 体 — stay still) -->
-          <div class="standing-wrap" aria-hidden="true">
-            <span class="standing-char" id="standing-char">观</span>
+          <!-- Standing Grounded Character (观 / 信 / 化 / 恒 — clickable to reflect on 观/信/化/恒) -->
+          <div class="standing-wrap">
+            <span class="standing-char" id="standing-char" role="button" tabindex="0" title="点击记录：怎么样叫做观/信/化/恒">观</span>
             <span class="standing-shadow"></span>
           </div>
 
@@ -126,22 +126,8 @@
           </footer>
         </section>
 
-        <!-- Page 2: Seamless Beige Long-Page Overview + Next Space Composer (3 4 5 7 8 Levels + Published Feed) -->
+        <!-- Page 2: Seamless Beige Long-Page Next Space Composer (3 4 5 7 8 Levels + Published Feed) -->
         <section class="face-tasks-section" id="face-tasks-section">
-          <!-- Space Overview (综述区: between timeline and 3 4 5 7 8, same beige bg, brown text, borderless bottom-right edit button) -->
-          <div class="face-overview-block" id="face-overview-block">
-            <div class="overview-display is-empty" id="overview-display">在此留白，写下这一空间的综述……</div>
-            <textarea
-              id="overview-editor"
-              class="overview-editor hidden"
-              rows="4"
-              placeholder="在此写下这一空间的综述……"
-            ></textarea>
-            <div class="overview-actions">
-              <button type="button" id="btn-edit-overview" class="overview-edit-btn">编辑</button>
-            </div>
-          </div>
-
           <div class="tasks-header">
             <h2 id="tasks-section-title">观真得智 · 下一个要进入的空间</h2>
             <p id="tasks-section-sub" class="tasks-sub">选择 3 / 4 / 5 / 7 / 8 层次，聚焦下一个要打开的空间</p>
@@ -365,7 +351,7 @@
           </form>
 
           <div class="dawn-history-header">
-            <span>历次所得交代</span>
+            <span id="dawn-history-title">历次所得交代</span>
             <span id="dawn-history-count">0 条</span>
           </div>
           <ul id="dawn-history-list" class="dawn-history-list"></ul>
@@ -380,6 +366,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>

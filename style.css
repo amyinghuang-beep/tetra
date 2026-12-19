@@ -433,6 +433,10 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   letter-spacing: 0.04em;
   transform-style: preserve-3d;
   text-shadow: 0 8px 18px rgba(24, 52, 44, 0.24);
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   will-change: transform;
 }
 
@@ -459,6 +463,10 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   color: #ffffff;
   text-shadow: 0 4px 18px rgba(0, 0, 0, 0.2);
   transform: perspective(220px) rotateX(8deg);
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .standing-shadow {
