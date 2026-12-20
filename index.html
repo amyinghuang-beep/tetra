@@ -13,7 +13,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=52" />
+  <link rel="stylesheet" href="style.css?v=53" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -178,29 +178,56 @@
           </div>
         </section>
 
-        <!-- Page 3: Luminous White-Jade Three Hares Backdrop + Sacred Trinity (羊脂白玉光晕三兔共耳 · 神圣三元) -->
+        <!-- Page 3: Exact Luminous White-Jade Three Hares + Clickable Rabbits & Sacred Trinity -->
         <section class="face-trinity-section" id="face-trinity-section">
           <div class="trinity-header">
             <h2 id="trinity-title">观 · 真 · 智</h2>
-            <p class="trinity-sub" id="trinity-sub">点击三元，进入对应心法、边界与所得记录</p>
           </div>
 
-          <div class="trinity-stage" aria-label="白玉光晕三兔共耳与神圣三元">
-            <!-- Soft ambient white-jade aura behind the rotating medallion -->
-            <div class="trinity-ambient-halo" aria-hidden="true"></div>
-
+          <div class="trinity-stage" aria-label="羊脂白玉光晕三兔共耳与神圣三元">
             <div class="trinity-rotor">
-              <!-- Subtle translucent mutton-fat white-jade Three Hares medallion (pure calm rotation, zero leg motion) -->
+              <!-- Exact pixel-preserved white-jade Three Hares medallion (pure calm rotation, zero leg motion) -->
               <img
-                src="icons/three-hares-jade.jpg?v=51"
+                src="icons/three-hares-jade.png?v=53"
                 class="trinity-jade-img"
                 alt=""
                 aria-hidden="true"
                 draggable="false"
               />
 
-              <!-- 3 Prominent Sacred Borderless Songti Characters (co-orbiting softly, always upright, glowing with temple light) -->
-              <!-- Top (270 deg): 观 / 信 / 化 / 恒 (Standing / Practice) -->
+              <!-- Direct clickable hit regions covering all 3 rotating white-jade rabbits -->
+              <svg class="trinity-hare-hit-svg" viewBox="0 0 100 100" aria-label="可点击的三只白玉兔子">
+                <!-- Top-Left rabbit (leaps clockwise toward 观/信/化/恒 -> stand) -->
+                <path
+                  class="trinity-hare-hit"
+                  data-mode="stand"
+                  role="button"
+                  tabindex="0"
+                  aria-label="点击进入站位心法记录"
+                  d="M 50 50 L 12.9 71.4 A 43 43 0 0 1 50 7 Z"
+                />
+                <!-- Top-Right rabbit (leaps clockwise toward 真/美/善/酣 -> boundary) -->
+                <path
+                  class="trinity-hare-hit"
+                  data-mode="boundary"
+                  role="button"
+                  tabindex="0"
+                  aria-label="点击进入边界模型记录"
+                  d="M 50 50 L 50 7 A 43 43 0 0 1 87.1 71.4 Z"
+                />
+                <!-- Bottom rabbit (leaps clockwise toward 智/勇/仁/净 -> result) -->
+                <path
+                  class="trinity-hare-hit"
+                  data-mode="result"
+                  role="button"
+                  tabindex="0"
+                  aria-label="点击进入所得交代记录"
+                  d="M 50 50 L 87.1 71.4 A 43 43 0 0 1 12.9 71.4 Z"
+                />
+              </svg>
+
+              <!-- 3 Prominent Sacred Borderless Songti Characters at exact original halo coordinates -->
+              <!-- Top: 观 / 信 / 化 / 恒 (Standing / Practice) -->
               <button type="button" id="trinity-node-stand" class="trinity-node node-stand" data-mode="stand">
                 <span class="trinity-node-upright">
                   <span class="trinity-sacred-halo" aria-hidden="true"></span>
@@ -208,7 +235,7 @@
                 </span>
               </button>
 
-              <!-- Bottom-Right (30 deg): 真 / 美 / 善 / 酣 (Boundary / Model) -->
+              <!-- Bottom-Right: 真 / 美 / 善 / 酣 (Boundary / Model) -->
               <button type="button" id="trinity-node-boundary" class="trinity-node node-boundary" data-mode="boundary">
                 <span class="trinity-node-upright">
                   <span class="trinity-sacred-halo" aria-hidden="true"></span>
@@ -216,7 +243,7 @@
                 </span>
               </button>
 
-              <!-- Bottom-Left (150 deg): 智 / 勇 / 仁 / 净 (Expected Result) -->
+              <!-- Bottom-Left: 智 / 勇 / 仁 / 净 (Expected Result) -->
               <button type="button" id="trinity-node-result" class="trinity-node node-result" data-mode="result">
                 <span class="trinity-node-upright">
                   <span class="trinity-sacred-halo" aria-hidden="true"></span>
@@ -572,6 +599,6 @@
   <!-- Dedicated Print Root for clean A4 multi-page PDF export on Mac & iPhone -->
   <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
 
-  <script src="app.js?v=52"></script>
+  <script src="app.js?v=53"></script>
 </body>
 </html>

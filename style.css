@@ -1210,58 +1210,37 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
 .face-trinity-section {
   min-height: 100%;
   background: #f6eedb;
-  padding: 56px 20px 84px;
+  padding: 58px 16px 80px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 24px;
+  gap: 32px;
 }
 
 .trinity-header {
   text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .trinity-header h2 {
   font-family: "Songti SC", "STSong", "Noto Serif SC", var(--font-display);
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 500;
-  color: #462b1e;
+  color: #4f3426;
   letter-spacing: 0.24em;
   padding-left: 0.24em;
   text-shadow: 0 0 18px rgba(255, 252, 244, 0.85);
 }
 
-.trinity-sub {
-  font-size: 11.5px;
-  color: var(--ink-muted);
-  opacity: 0.72;
-  letter-spacing: 0.05em;
-}
-
 .trinity-stage {
   position: relative;
-  width: 336px;
-  height: 336px;
-  max-width: calc(100% - 4px);
+  width: 356px;
+  height: 356px;
+  max-width: 100%;
   aspect-ratio: 1 / 1;
-}
-
-.trinity-ambient-halo {
-  position: absolute;
-  inset: 8%;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 254, 248, 0.78) 0%,
-    rgba(255, 252, 240, 0.42) 48%,
-    rgba(255, 250, 236, 0.14) 68%,
-    rgba(246, 238, 219, 0) 82%
-  );
-  pointer-events: none;
 }
 
 @keyframes trinityOrbit {
@@ -1284,12 +1263,12 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
 
 @keyframes sacredHaloBreath {
   0%, 100% {
-    opacity: 0.86;
+    opacity: 0.84;
     transform: scale(1);
   }
   50% {
     opacity: 1;
-    transform: scale(1.09);
+    transform: scale(1.08);
   }
 }
 
@@ -1301,28 +1280,50 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   will-change: transform;
 }
 
-/* Subtle mutton-fat white-jade Three Hares relief melting invisibly into #f6eedb */
+/* Exact pixel-preserved white-jade Three Hares medallion melting seamlessly into #f6eedb */
 .trinity-jade-img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  border-radius: 50%;
-  opacity: 0.88;
-  filter: brightness(1.02) contrast(0.98);
-  mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 1) 46%, rgba(0, 0, 0, 0.88) 60%, rgba(0, 0, 0, 0) 75%);
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 1) 46%, rgba(0, 0, 0, 0.88) 60%, rgba(0, 0, 0, 0) 75%);
+  object-fit: contain;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
+/* Clickable transparent hit sectors directly over each of the 3 rotating white-jade rabbits */
+.trinity-hare-hit-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.trinity-hare-hit {
+  fill: rgba(255, 254, 248, 0);
+  pointer-events: auto;
+  cursor: pointer;
+  transition: fill 0.24s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.trinity-hare-hit:hover {
+  fill: rgba(255, 254, 248, 0.22);
+}
+
+.trinity-hare-hit:active {
+  fill: rgba(255, 253, 244, 0.36);
+}
+
 /* Borderless Sacred Characters (ZERO circle box! Pure light aura + classical Songti serif) */
 .trinity-node {
   position: absolute;
-  width: 78px;
-  height: 78px;
+  z-index: 3;
+  width: 72px;
+  height: 72px;
   padding: 0;
   border: none;
   background: transparent;
@@ -1334,20 +1335,20 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Equilateral triangle harmony nestled cleanly in the 3 natural pockets around the white-jade Three Hares */
+/* Exact coordinates matching the 3 natural luminous halo pockets in the reference artwork */
 .trinity-node.node-stand {
-  left: 50%;
-  top: 14.5%;
+  left: 50.08%;
+  top: 23.41%;
 }
 
 .trinity-node.node-boundary {
-  left: 81.5%;
-  top: 68.2%;
+  left: 79.19%;
+  top: 71.38%;
 }
 
 .trinity-node.node-result {
-  left: 18.5%;
-  top: 68.2%;
+  left: 20.81%;
+  top: 71.54%;
 }
 
 .trinity-node-upright {
@@ -1363,16 +1364,16 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
 
 .trinity-sacred-halo {
   position: absolute;
-  inset: -4px;
+  inset: -6px;
   border-radius: 50%;
   background: radial-gradient(
     circle at 50% 50%,
-    rgba(255, 254, 248, 0.94) 0%,
-    rgba(255, 249, 232, 0.64) 36%,
-    rgba(249, 236, 206, 0.22) 60%,
+    rgba(255, 254, 248, 0.88) 0%,
+    rgba(255, 250, 236, 0.54) 38%,
+    rgba(250, 240, 214, 0.16) 62%,
     rgba(246, 238, 219, 0) 78%
   );
-  animation: sacredHaloBreath 5.2s ease-in-out infinite;
+  animation: sacredHaloBreath 5.4s ease-in-out infinite;
   pointer-events: none;
 }
 
@@ -1380,28 +1381,28 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   position: relative;
   z-index: 2;
   font-family: "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", serif;
-  font-size: 36px;
+  font-size: 38px;
   font-weight: 500;
   line-height: 1;
-  color: #462b1d;
+  color: #462b1c;
   text-shadow:
-    0 0 14px rgba(255, 254, 246, 0.98),
-    0 0 28px rgba(255, 247, 222, 0.85),
-    0 1px 2px rgba(70, 43, 29, 0.16);
+    0 0 14px rgba(255, 254, 246, 0.96),
+    0 0 28px rgba(255, 248, 226, 0.78),
+    0 1px 2px rgba(70, 43, 28, 0.14);
   transition: transform 0.24s ease, color 0.24s ease, text-shadow 0.24s ease;
 }
 
 .trinity-node:hover .trinity-node-char {
-  transform: scale(1.12);
-  color: #2f1b11;
+  transform: scale(1.1);
+  color: #2f1a0f;
   text-shadow:
     0 0 18px rgba(255, 255, 250, 1),
-    0 0 36px rgba(255, 244, 210, 0.95),
-    0 2px 4px rgba(70, 43, 29, 0.22);
+    0 0 36px rgba(255, 245, 214, 0.95),
+    0 2px 4px rgba(70, 43, 28, 0.2);
 }
 
 .trinity-node:active .trinity-node-char {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 .trinity-counts-bar {
@@ -1411,7 +1412,7 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   font-size: 11px;
   color: var(--ink-muted);
   letter-spacing: 0.08em;
-  opacity: 0.66;
+  opacity: 0.58;
 }
 
 .trinity-count-dot {
