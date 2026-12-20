@@ -1309,10 +1309,10 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   height: 100%;
   object-fit: cover;
   border-radius: 50%;
-  opacity: 0.72;
-  filter: brightness(1.02) contrast(0.95);
-  mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 1) 42%, rgba(0, 0, 0, 0.82) 56%, rgba(0, 0, 0, 0) 73%);
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 1) 42%, rgba(0, 0, 0, 0.82) 56%, rgba(0, 0, 0, 0) 73%);
+  opacity: 0.88;
+  filter: brightness(1.02) contrast(0.98);
+  mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 1) 46%, rgba(0, 0, 0, 0.88) 60%, rgba(0, 0, 0, 0) 75%);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 1) 46%, rgba(0, 0, 0, 0.88) 60%, rgba(0, 0, 0, 0) 75%);
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1334,20 +1334,20 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Equilateral triangle harmony embracing the white-jade Three Hares */
+/* Equilateral triangle harmony nestled cleanly in the 3 natural pockets around the white-jade Three Hares */
 .trinity-node.node-stand {
   left: 50%;
-  top: 17%;
+  top: 14.5%;
 }
 
 .trinity-node.node-boundary {
-  left: 78.6%;
-  top: 66.5%;
+  left: 81.5%;
+  top: 68.2%;
 }
 
 .trinity-node.node-result {
-  left: 21.4%;
-  top: 66.5%;
+  left: 18.5%;
+  top: 68.2%;
 }
 
 .trinity-node-upright {
