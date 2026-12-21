@@ -162,21 +162,27 @@ function mergeAccumStore(existing, incoming) {
 
   const minutes = {};
   const manualOverride = {};
+  const overtimeAllowed = {};
   for (const face of ALL_FACES) {
     const em = Math.max(0, Number(ex.minutes[face]) || 0);
     const im = Math.max(0, Number(inc.minutes[face]) || 0);
     const exOv = !!(ex.manualOverride && ex.manualOverride[face]);
     const incOv = !!(inc.manualOverride && inc.manualOverride[face]);
+    const exOt = !!(ex.overtimeAllowed && ex.overtimeAllowed[face]);
+    const incOt = !!(inc.overtimeAllowed && inc.overtimeAllowed[face]);
 
     if (preferIncomingScrub && incOv) {
       minutes[face] = im;
       manualOverride[face] = true;
+      overtimeAllowed[face] = incOt;
     } else if (!preferIncomingScrub && exOv && exAccumTs > incAccumTs) {
       minutes[face] = em;
       manualOverride[face] = true;
+      overtimeAllowed[face] = exOt;
     } else {
       minutes[face] = Math.max(em, im);
       manualOverride[face] = exOv || incOv;
+      overtimeAllowed[face] = exOt || incOt;
     }
   }
 
@@ -184,6 +190,7 @@ function mergeAccumStore(existing, incoming) {
     cycleKey: incKey || exKey,
     minutes,
     manualOverride,
+    overtimeAllowed,
   };
 }
 

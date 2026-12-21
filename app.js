@@ -165,6 +165,7 @@
       cycleKey: getCycleDayKey(),
       minutes: { zhen: 0, mei: 0, shan: 0, han: 0, tetra: 0 },
       manualOverride: { zhen: false, mei: false, shan: false, han: false, tetra: false },
+      overtimeAllowed: { zhen: false, mei: false, shan: false, han: false, tetra: false },
     };
   }
 
@@ -172,6 +173,9 @@
   if (accumStore.cycleKey !== getCycleDayKey() || !accumStore.manualOverride || accumStore.minutes.tetra === undefined) {
     accumStore = freshAccumStore();
     saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+  }
+  if (!accumStore.overtimeAllowed) {
+    accumStore.overtimeAllowed = { zhen: false, mei: false, shan: false, han: false, tetra: false };
   }
 
   let tasksByFace = loadJSON(STORAGE_KEYS.TASKS, {
@@ -518,6 +522,8 @@
   const btnTogglePause = document.getElementById('btn-toggle-pause');
   const iconPause = document.getElementById('icon-pause');
   const iconPlay = document.getElementById('icon-play');
+  const labelContinueStart = document.getElementById('label-continue-start');
+  const menuProgressShell = document.getElementById('menu-progress-shell');
   const btnUndoTime = document.getElementById('btn-undo-time');
   const tempUndoLabel = document.getElementById('temp-undo-label');
   const btnTaskUndo = document.getElementById('btn-task-undo');
@@ -618,10 +624,47 @@
     return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
   }
 
+  function getFaceGoalMinutes(faceId) {
+    if (faceId === 'tetra') {
+      return Math.max(30, (Number(settings.targetHours) || 4) * 60);
+    }
+    const slot = settings.slots && settings.slots[faceId];
+    if (slot && slot.start && slot.end) {
+      const startMin = parseMinutes(slot.start);
+      const endMin = parseMinutes(slot.end);
+      const dur = (endMin - startMin + 1440) % 1440;
+      if (dur >= 30) return dur;
+    }
+    return Math.max(30, (Number(settings.targetHours) || 4) * 60);
+  }
+
+  function formatGoalHoursLabel(goalMin) {
+    const h = goalMin / 60;
+    return Number.isInteger(h) ? `${h}h` : `${Number(h.toFixed(1))}h`;
+  }
+
+  function isExtendedTimelineFace(faceId) {
+    const baseMin = Math.max(30, (Number(settings.targetHours) || 4) * 60);
+    return faceId === 'han' || getFaceGoalMinutes(faceId) > baseMin + 1;
+  }
+
+  function isFaceCompletedAtGoal(faceId, mins) {
+    const goalMin = getFaceGoalMinutes(faceId);
+    const overtimeOk = !!(accumStore.overtimeAllowed && accumStore.overtimeAllowed[faceId]);
+    return !overtimeOk && mins >= goalMin - 0.001;
+  }
+
   function getEffectiveMinutes(faceId) {
     ensureCycleFresh();
+    if (!accumStore.overtimeAllowed) {
+      accumStore.overtimeAllowed = { zhen: false, mei: false, shan: false, han: false, tetra: false };
+    }
+    const goalMin = getFaceGoalMinutes(faceId);
+    const overtimeOk = !!accumStore.overtimeAllowed[faceId];
+    const capIfNeeded = (m) => (!overtimeOk && m >= goalMin ? goalMin : Math.max(0, m));
+
     if (faceId === 'tetra' || accumStore.manualOverride[faceId]) {
-      return Math.max(0, accumStore.minutes[faceId] || 0);
+      return capIfNeeded(accumStore.minutes[faceId] || 0);
     }
     const slot = settings.slots[faceId];
     const now = new Date();
@@ -632,24 +675,30 @@
     const sessionMin = accumStore.minutes[faceId] || 0;
     if (isTimeInSlot(nowMin, startMin, endMin)) {
       const slotElapsed = getElapsedMinutesInSlot(nowMin, startMin) + now.getSeconds() / 60;
-      return Math.max(slotElapsed, sessionMin);
+      return capIfNeeded(Math.max(slotElapsed, sessionMin));
     }
-    return sessionMin;
+    return capIfNeeded(sessionMin);
   }
 
-  // Fixed-width white-interior bar:
-  // Normal (<=4h): brown pill inside clean white capsule
-  // Overflow (>4h): exact same total length, split proportionally into [4h pill | extra pill]
-  function applyFixedWidthBar(trackEl, fillMainEl, splitGapEl, fillExtraEl, markerEl, darkLabelEl, lightLabelEl, minutes, targetHours, paused = false) {
-    const goalMin = Math.max(30, targetHours * 60);
+  // Fixed-width white-interior bar (smoothly extended for longer preset slots like 恒酣):
+  // Normal (< goalMin): brown pill inside clean white capsule
+  // Completed (== goalMin && !overtimeAllowed): 100% filled showing「已完成 · Xh 00m 00s」until user taps「继续」
+  // Overflow (> goalMin && overtimeAllowed): exact same total length, split proportionally into [goal | extra]
+  function applyFixedWidthBar(shellEl, trackEl, fillMainEl, splitGapEl, fillExtraEl, markerEl, darkLabelEl, lightLabelEl, minutes, goalMin, paused = false, completed = false, extended = false) {
+    const safeGoalMin = Math.max(30, goalMin);
+    if (shellEl) {
+      shellEl.classList.toggle('is-extended-bar', !!extended);
+      const frame = shellEl.querySelector('.progress-outer-frame');
+      if (frame) frame.classList.toggle('is-completed', !!completed);
+    }
 
-    if (minutes <= goalMin) {
+    if (minutes <= safeGoalMin + 0.001) {
       trackEl.classList.remove('is-overflow');
       splitGapEl.classList.add('hidden');
       fillExtraEl.classList.add('hidden');
       markerEl.classList.add('hidden');
 
-      const pct = clamp((minutes / goalMin) * 100, 0, 100);
+      const pct = clamp((minutes / safeGoalMin) * 100, 0, 100);
       fillMainEl.style.width = `${pct.toFixed(2)}%`;
       fillMainEl.style.opacity = pct > 0.15 ? '1' : '0';
       trackEl.style.setProperty('--fill-pct', `${pct.toFixed(2)}%`);
@@ -658,10 +707,10 @@
       splitGapEl.classList.remove('hidden');
       fillExtraEl.classList.remove('hidden');
       markerEl.classList.remove('hidden');
-      markerEl.textContent = `${targetHours}h`;
+      markerEl.textContent = formatGoalHoursLabel(safeGoalMin);
 
-      // Exact total length split: 4h portion = (goalMin / minutes), extra portion = remainder
-      const mainPct = clamp((goalMin / minutes) * 100, 28, 86);
+      // Exact total length split: preset goal portion = (goalMin / minutes), extra portion = remainder
+      const mainPct = clamp((safeGoalMin / minutes) * 100, 28, 86);
       const extraPct = 100 - mainPct;
       fillMainEl.style.opacity = '1';
       fillMainEl.style.width = `calc(${mainPct.toFixed(2)}% - 2px)`;
@@ -671,16 +720,20 @@
     }
 
     const timeText = formatDurationWithSeconds(minutes);
-    const display = paused ? `已暂停 · ${timeText}` : timeText;
+    const display = completed
+      ? `已完成 · ${timeText}`
+      : (paused ? `已暂停 · ${timeText}` : timeText);
     darkLabelEl.textContent = display;
     lightLabelEl.textContent = display;
   }
 
   function updateBars() {
-    const targetHours = Number(settings.targetHours) || 4;
+    const faceGoalMin = getFaceGoalMinutes(currentFaceId);
     const faceMins = getEffectiveMinutes(currentFaceId);
+    const faceCompleted = isFaceCompletedAtGoal(currentFaceId, faceMins);
 
     applyFixedWidthBar(
+      faceProgressShell,
       faceInnerTrack,
       faceProgressFill,
       faceSplitGap,
@@ -689,21 +742,26 @@
       faceTimeLabelDark,
       faceTimeLabelLight,
       faceMins,
-      targetHours,
-      isPaused
+      faceGoalMin,
+      isPaused,
+      faceCompleted,
+      isExtendedTimelineFace(currentFaceId)
     );
 
     const snapFace = FACES[snappedFaceId];
+    const snapGoalMin = getFaceGoalMinutes(snappedFaceId);
     const snapMins = getEffectiveMinutes(snappedFaceId);
+    const snapCompleted = isFaceCompletedAtGoal(snappedFaceId, snapMins);
     menuFaceTitle.textContent = snapFace.shortTitle;
     if (snappedFaceId === 'tetra') {
       menuFaceSubtitle.textContent = `四面体 · 元规划（以 ${settings.slots.han.start} 起 24h）`;
     } else {
       const snapSlot = settings.slots[snappedFaceId];
-      menuFaceSubtitle.textContent = `${snapFace.name} · ${snapSlot.start} – ${snapSlot.end}`;
+      menuFaceSubtitle.textContent = `${snapFace.name} · ${snapSlot.start} – ${snapSlot.end}（${formatGoalHoursLabel(snapGoalMin)}）`;
     }
 
     applyFixedWidthBar(
+      menuProgressShell,
       menuInnerTrack,
       menuProgressFill,
       menuSplitGap,
@@ -712,23 +770,49 @@
       menuTimeLabelDark,
       menuTimeLabelLight,
       snapMins,
-      targetHours,
-      isPaused && snappedFaceId === currentFaceId
+      snapGoalMin,
+      isPaused && snappedFaceId === currentFaceId,
+      snapCompleted,
+      isExtendedTimelineFace(snappedFaceId)
     );
 
+    syncPauseUI();
     updateLiveTaskTimelines();
   }
 
   // ================= PAUSE / SCRUB / UNDO =================
   function syncPauseUI() {
-    iconPause.classList.toggle('hidden', isPaused);
-    iconPlay.classList.toggle('hidden', !isPaused);
-    btnTogglePause.classList.toggle('is-paused', isPaused);
+    const faceMins = getEffectiveMinutes(currentFaceId);
+    const completedWaitingStart = isFaceCompletedAtGoal(currentFaceId, faceMins);
+    const showPlay = isPaused || completedWaitingStart;
+    iconPause.classList.toggle('hidden', showPlay);
+    iconPlay.classList.toggle('hidden', !showPlay);
+    btnTogglePause.classList.toggle('is-paused', showPlay && !completedWaitingStart);
+    btnTogglePause.classList.toggle('is-completed-start', completedWaitingStart);
+    if (labelContinueStart) {
+      labelContinueStart.classList.toggle('hidden', !completedWaitingStart);
+    }
+    btnTogglePause.title = completedWaitingStart ? '已填满预设时长，点击继续超额计时' : '暂停 / 继续计时';
   }
 
   btnTogglePause.addEventListener('click', () => {
-    if (!isPaused) {
-      accumStore.minutes[currentFaceId] = getEffectiveMinutes(currentFaceId);
+    const faceMins = getEffectiveMinutes(currentFaceId);
+    const goalMin = getFaceGoalMinutes(currentFaceId);
+    const completedWaitingStart = isFaceCompletedAtGoal(currentFaceId, faceMins);
+
+    if (completedWaitingStart) {
+      if (!accumStore.overtimeAllowed) {
+        accumStore.overtimeAllowed = { zhen: false, mei: false, shan: false, han: false, tetra: false };
+      }
+      accumStore.overtimeAllowed[currentFaceId] = true;
+      accumStore.minutes[currentFaceId] = Math.max(faceMins, goalMin);
+      accumStore.manualOverride[currentFaceId] = true;
+      isPaused = false;
+      lastTickTime = Date.now();
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+      showToast(`已开启继续计时（超出预设 ${formatGoalHoursLabel(goalMin)}）`);
+    } else if (!isPaused) {
+      accumStore.minutes[currentFaceId] = faceMins;
       accumStore.manualOverride[currentFaceId] = true;
       saveJSON(STORAGE_KEYS.ACCUM, accumStore);
       isPaused = true;
@@ -779,15 +863,19 @@
   function scrubToClientX(clientX) {
     const rect = faceProgressFrame.getBoundingClientRect();
     const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
-    accumStore.minutes[currentFaceId] = ratio * scrub.maxScaleMins;
+    const goalMin = getFaceGoalMinutes(currentFaceId);
+    const nextMins = ratio * scrub.maxScaleMins;
+    accumStore.minutes[currentFaceId] = nextMins;
     accumStore.manualOverride[currentFaceId] = true;
+    if (accumStore.overtimeAllowed && nextMins < goalMin - 0.05) {
+      accumStore.overtimeAllowed[currentFaceId] = false;
+    }
     updateBars();
   }
 
   faceProgressShell.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
-    const targetHours = Number(settings.targetHours) || 4;
-    const goalMin = targetHours * 60;
+    const goalMin = getFaceGoalMinutes(currentFaceId);
     const curMins = getEffectiveMinutes(currentFaceId);
 
     scrub.pointerDown = true;
@@ -821,7 +909,12 @@
     faceProgressFrame.classList.remove('is-scrubbing');
 
     const newMins = accumStore.minutes[currentFaceId];
+    const goalMin = getFaceGoalMinutes(currentFaceId);
     if (Math.abs(newMins - scrub.startMins) > 0.02) {
+      if (newMins >= goalMin - 0.001 && !(accumStore.overtimeAllowed && accumStore.overtimeAllowed[currentFaceId])) {
+        accumStore.minutes[currentFaceId] = goalMin;
+        isPaused = true;
+      }
       timeUndoStack.push({
         faceId: currentFaceId,
         prevMinutes: scrub.startMins,
@@ -896,8 +989,8 @@
   }
 
   function computeTaskTimelineMetrics(startMin, endMin, isLive) {
-    const targetHours = Number(settings.targetHours) || 4;
-    const goalMin = Math.max(30, targetHours * 60);
+    const goalMin = getFaceGoalMinutes(currentFaceId);
+    const goalLabel = formatGoalHoursLabel(goalMin);
     const sMin = Math.max(0, Number(startMin) || 0);
     const eMin = Math.max(sMin, Number(endMin) || sMin);
     const durMin = Math.max(0, eMin - sMin);
@@ -914,7 +1007,7 @@
     const leftText = hasPrev
       ? `${prefix}前序 ${formatCompactDuration(sMin)} · 本段 ${formatCompactDuration(durMin)}`
       : `${prefix}本段 ${formatCompactDuration(durMin)}`;
-    const rightText = `占 ${targetHours}h 的 ${sharePct}%`;
+    const rightText = `占 ${goalLabel} 的 ${sharePct}%`;
 
     return { prevPct, currPct, hasPrev, isOverflow, tick4hPct, leftText, rightText };
   }
@@ -2979,6 +3072,14 @@
         if (!accumStore.manualOverride) {
           accumStore.manualOverride = { zhen: false, mei: false, shan: false, han: false, tetra: false };
         }
+        if (!accumStore.overtimeAllowed) {
+          accumStore.overtimeAllowed = { zhen: false, mei: false, shan: false, han: false, tetra: false };
+        }
+        if (remote.accumStore.overtimeAllowed) {
+          for (const face of ALL_FACES) {
+            if (remote.accumStore.overtimeAllowed[face]) accumStore.overtimeAllowed[face] = true;
+          }
+        }
         if (accumStore.minutes.tetra === undefined) accumStore.minutes.tetra = 0;
       }
 
@@ -4246,13 +4347,29 @@
     if (currentView === 'face') {
       if (!isPaused && !scrub.active) {
         ensureCycleFresh();
+        const goalMin = getFaceGoalMinutes(currentFaceId);
+        const overtimeOk = !!(accumStore.overtimeAllowed && accumStore.overtimeAllowed[currentFaceId]);
+        let nextMins;
         if (currentFaceId === 'tetra' || accumStore.manualOverride[currentFaceId]) {
-          accumStore.minutes[currentFaceId] = (accumStore.minutes[currentFaceId] || 0) + dtSec / 60;
+          nextMins = (accumStore.minutes[currentFaceId] || 0) + dtSec / 60;
         } else {
-          accumStore.minutes[currentFaceId] = Math.max(
+          nextMins = Math.max(
             getEffectiveMinutes(currentFaceId),
             (accumStore.minutes[currentFaceId] || 0) + dtSec / 60
           );
+        }
+
+        // Auto-stop and display 「已完成」 when reaching preset goal duration unless user taps「继续」
+        if (!overtimeOk && nextMins >= goalMin) {
+          accumStore.minutes[currentFaceId] = goalMin;
+          accumStore.manualOverride[currentFaceId] = true;
+          isPaused = true;
+          saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+          updateBars();
+          scheduleCloudSync(true);
+          showToast(`「${FACES[currentFaceId].shortTitle}」已填满预设 ${formatGoalHoursLabel(goalMin)} · 已完成`);
+        } else {
+          accumStore.minutes[currentFaceId] = nextMins;
         }
       }
       if (currentFaceId === 'tetra') {

@@ -487,7 +487,7 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   left: 50%;
   bottom: 5.5%;
   transform: translateX(-50%);
-  width: 84%;
+  width: 92%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -611,13 +611,41 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   border-color: var(--ink-dark);
 }
 
-/* Fixed-width progress bar shell (identical length for <=4h and >4h) */
+.time-circle-btn.is-completed-start {
+  width: auto;
+  padding: 0 11px 0 9px;
+  gap: 4px;
+  border-radius: 999px;
+  background: var(--ink-dark);
+  color: #fcfaf4;
+  border-color: var(--ink-dark);
+  box-shadow: 0 4px 12px rgba(78, 51, 38, 0.22);
+}
+
+.time-start-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Fixed-width progress bar shell; smoothly lengthens for longer preset slots such as 恒酣 */
 .progress-bar-shell {
   position: relative;
   flex: 1 1 auto;
-  max-width: 236px;
+  max-width: 220px;
   cursor: ew-resize;
   touch-action: none;
+  transition: max-width 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.progress-bar-shell.is-extended-bar {
+  max-width: 318px;
+}
+
+.progress-outer-frame.is-completed {
+  box-shadow: 0 0 0 2px rgba(126, 185, 159, 0.35), 0 4px 14px rgba(78, 51, 38, 0.12);
 }
 
 .bar-4h-marker {
@@ -1533,8 +1561,12 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
 
 .menu-accum-wrap .progress-bar-shell {
   width: 100%;
-  max-width: 242px;
+  max-width: 224px;
   cursor: default;
+}
+
+.menu-accum-wrap .progress-bar-shell.is-extended-bar {
+  max-width: 318px;
 }
 
 .menu-face-dots {
