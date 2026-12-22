@@ -13,7 +13,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=55" />
+  <link rel="stylesheet" href="style.css?v=56" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -145,17 +145,43 @@
             <button type="button" class="level-btn" data-level="8">8</button>
           </div>
 
-          <!-- Composer Box + Bottom-right Publish Button -->
+          <!-- Structured 3-Step Composer Box + Bottom-right Publish Button -->
           <form id="task-compose-form" class="task-compose-form">
-            <textarea
-              id="task-input"
-              rows="4"
-              autocomplete="on"
-              autocorrect="on"
-              spellcheck="true"
-              placeholder="写下下一个要进入的空间……"
-              required
-            ></textarea>
+            <div class="task-structured-card">
+              <div class="task-step-field">
+                <label class="task-step-label" for="task-input-limit">1. 哪个选择是限制我的小空间</label>
+                <textarea
+                  id="task-input-limit"
+                  rows="2"
+                  autocomplete="on"
+                  autocorrect="on"
+                  spellcheck="true"
+                  placeholder="觉察眼前限制自己的狭小容器……"
+                ></textarea>
+              </div>
+              <div class="task-step-field">
+                <label class="task-step-label" for="task-input-expand">2. 走进更广袤的空间的选项是什么</label>
+                <textarea
+                  id="task-input-expand"
+                  rows="2"
+                  autocomplete="on"
+                  autocorrect="on"
+                  spellcheck="true"
+                  placeholder="看见背后更广袤空间的选项……"
+                ></textarea>
+              </div>
+              <div class="task-step-field is-choice">
+                <label class="task-step-label" for="task-input-choose">3. 大胆的选择那个更广袤空间的选项</label>
+                <textarea
+                  id="task-input-choose"
+                  rows="2"
+                  autocomplete="on"
+                  autocorrect="on"
+                  spellcheck="true"
+                  placeholder="笃定写下并迈向那个更广袤的选择……"
+                ></textarea>
+              </div>
+            </div>
             <div class="task-compose-actions">
               <span class="selected-level-hint" id="selected-level-hint">目标空间层次：3</span>
               <button type="submit" class="publish-btn">发布</button>
@@ -600,6 +626,6 @@
   <!-- Dedicated Print Root for clean A4 multi-page PDF export on Mac & iPhone -->
   <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
 
-  <script src="app.js?v=55"></script>
+  <script src="app.js?v=56"></script>
 </body>
 </html>

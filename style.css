@@ -916,25 +916,59 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   box-shadow: 0 6px 16px rgba(78, 51, 38, 0.24);
 }
 
-/* Composer Box + Bottom-right Publish Button */
+/* Structured 3-Step Composer Box + Bottom-right Publish Button */
 .task-compose-form {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
+.task-structured-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  border: 1.8px solid rgba(78, 51, 38, 0.42);
+  background: #fcfaf4;
+}
+
+.task-step-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-bottom: 9px;
+  border-bottom: 1px dashed rgba(78, 51, 38, 0.14);
+}
+
+.task-step-field:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.task-step-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-dark);
+  letter-spacing: 0.02em;
+}
+
+.task-step-field.is-choice .task-step-label {
+  color: #365c4e;
+}
+
 .task-compose-form textarea {
   width: 100%;
-  min-height: 106px;
-  padding: 13px 14px;
-  border-radius: 14px;
-  border: 1.8px solid rgba(78, 51, 38, 0.48);
-  background: #fcfaf4;
+  min-height: 50px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(78, 51, 38, 0.15);
+  background: rgba(246, 238, 219, 0.34);
   color: var(--ink-dark);
   font-family: inherit;
   font-size: 16px;
-  line-height: 1.55;
-  resize: none;
+  line-height: 1.5;
+  resize: vertical;
   outline: none;
   user-select: text;
   -webkit-user-select: text;
@@ -942,6 +976,44 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
 
 .task-compose-form textarea:focus {
   border-color: var(--ink-dark);
+  background: #ffffff;
+}
+
+.published-structured {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.published-step-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.published-step-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  letter-spacing: 0.02em;
+}
+
+.published-step-block.is-choice .published-step-title {
+  color: #365c4e;
+}
+
+.published-step-text {
+  font-size: 14px;
+  line-height: 1.62;
+  color: var(--ink-dark);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.published-step-block.is-choice .published-step-text {
+  font-weight: 500;
+  padding-left: 8px;
+  border-left: 2.5px solid rgba(77, 123, 106, 0.65);
 }
 
 .task-compose-actions {

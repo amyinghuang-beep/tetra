@@ -533,7 +533,9 @@
   const levelSelector = document.getElementById('level-selector');
   const selectedLevelHint = document.getElementById('selected-level-hint');
   const taskComposeForm = document.getElementById('task-compose-form');
-  const taskInput = document.getElementById('task-input');
+  const taskInputLimit = document.getElementById('task-input-limit');
+  const taskInputExpand = document.getElementById('task-input-expand');
+  const taskInputChoose = document.getElementById('task-input-choose');
   const publishedCount = document.getElementById('published-count');
   const publishedList = document.getElementById('published-list');
   const faceTrinitySection = document.getElementById('face-trinity-section');
@@ -1092,6 +1094,54 @@
     return String(item.dateStr || item.time || '');
   }
 
+  const TASK_STEP_LABELS = {
+    limit: '1. 哪个选择是限制我的小空间',
+    expand: '2. 走进更广袤的空间的选项是什么',
+    choose: '3. 大胆的选择那个更广袤空间的选项',
+  };
+
+  function formatStructuredTaskText(fields) {
+    if (!fields || typeof fields !== 'object') return '';
+    const parts = [];
+    if (fields.limit && fields.limit.trim()) parts.push(`${TASK_STEP_LABELS.limit}\n${fields.limit.trim()}`);
+    if (fields.expand && fields.expand.trim()) parts.push(`${TASK_STEP_LABELS.expand}\n${fields.expand.trim()}`);
+    if (fields.choose && fields.choose.trim()) parts.push(`${TASK_STEP_LABELS.choose}\n${fields.choose.trim()}`);
+    return parts.join('\n\n');
+  }
+
+  function buildTaskBodyHTML(item) {
+    const f = item && item.fields;
+    if (f && (f.limit || f.expand || f.choose)) {
+      const blocks = [];
+      if (f.limit && f.limit.trim()) {
+        blocks.push(`
+          <div class="published-step-block">
+            <div class="published-step-title">${TASK_STEP_LABELS.limit}</div>
+            <div class="published-step-text">${escapeHTML(f.limit.trim())}</div>
+          </div>
+        `);
+      }
+      if (f.expand && f.expand.trim()) {
+        blocks.push(`
+          <div class="published-step-block">
+            <div class="published-step-title">${TASK_STEP_LABELS.expand}</div>
+            <div class="published-step-text">${escapeHTML(f.expand.trim())}</div>
+          </div>
+        `);
+      }
+      if (f.choose && f.choose.trim()) {
+        blocks.push(`
+          <div class="published-step-block is-choice">
+            <div class="published-step-title">${TASK_STEP_LABELS.choose}</div>
+            <div class="published-step-text">${escapeHTML(f.choose.trim())}</div>
+          </div>
+        `);
+      }
+      return `<div class="published-structured">${blocks.join('')}</div>`;
+    }
+    return escapeHTML(String((item && item.text) || ''));
+  }
+
   function renderPublishedTasks() {
     const face = FACES[currentFaceId];
     const list = tasksByFace[currentFaceId] || [];
@@ -1102,7 +1152,7 @@
     if (list.length === 0) {
       const empty = document.createElement('li');
       empty.className = 'published-card';
-      empty.innerHTML = `<div class="published-body" style="opacity:0.58">尚未写下下一个要进入的空间。选择上方 3 / 4 / 5 / 7 / 8 层次并发布。</div>`;
+      empty.innerHTML = `<div class="published-body" style="opacity:0.58">尚未写下下一个要进入的空间。选择上方 3 / 4 / 5 / 7 / 8 层次并填写三步内容发布。</div>`;
       publishedList.appendChild(empty);
       return;
     }
@@ -1117,7 +1167,7 @@
           <span class="published-level-pill">Level ${escapeHTML(String(item.level))}</span>
           <span class="published-time">${escapeHTML(getItemDisplayDate(item))}</span>
         </div>
-        <div class="published-body">${escapeHTML(item.text)}</div>
+        <div class="published-body">${buildTaskBodyHTML(item)}</div>
         <div class="published-foot">
           <button type="button" class="card-action-btn delete-btn">删除</button>
           <button type="button" class="card-action-btn edit-btn">编辑</button>
@@ -1130,20 +1180,42 @@
         const footEl = li.querySelector('.published-foot');
         if (!bodyEl || li.querySelector('.inline-edit-box')) return;
         let editLevel = String(item.level || '3');
+        const hasStructured = !!(item.fields && (item.fields.limit || item.fields.expand || item.fields.choose));
         const box = document.createElement('div');
         box.className = 'inline-edit-box';
         box.innerHTML = `
           <div class="inline-edit-levels">
             ${['3', '4', '5', '7', '8'].map((lv) => `<button type="button" class="inline-level-chip ${lv === editLevel ? 'active' : ''}" data-lv="${lv}">${lv}</button>`).join('')}
           </div>
-          <textarea rows="3" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
+          ${hasStructured ? `
+            <div class="task-step-field">
+              <label class="task-step-label">${TASK_STEP_LABELS.limit}</label>
+              <textarea data-field="limit" rows="2" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
+            </div>
+            <div class="task-step-field">
+              <label class="task-step-label">${TASK_STEP_LABELS.expand}</label>
+              <textarea data-field="expand" rows="2" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
+            </div>
+            <div class="task-step-field is-choice">
+              <label class="task-step-label">${TASK_STEP_LABELS.choose}</label>
+              <textarea data-field="choose" rows="2" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
+            </div>
+          ` : `
+            <textarea rows="3" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
+          `}
           <div class="inline-edit-actions">
             <button type="button" class="card-action-btn cancel-edit-btn">取消</button>
             <button type="button" class="card-action-btn save-edit-btn">保存修改</button>
           </div>
         `;
-        const ta = box.querySelector('textarea');
-        ta.value = item.text;
+        const firstTa = box.querySelector('textarea');
+        if (hasStructured) {
+          box.querySelector('textarea[data-field="limit"]').value = item.fields.limit || '';
+          box.querySelector('textarea[data-field="expand"]').value = item.fields.expand || '';
+          box.querySelector('textarea[data-field="choose"]').value = item.fields.choose || '';
+        } else {
+          firstTa.value = item.text || '';
+        }
         box.querySelectorAll('.inline-level-chip').forEach((chip) => {
           chip.addEventListener('click', () => {
             editLevel = chip.dataset.lv;
@@ -1152,9 +1224,21 @@
         });
         box.querySelector('.cancel-edit-btn').addEventListener('click', () => renderPublishedTasks());
         box.querySelector('.save-edit-btn').addEventListener('click', () => {
-          const updated = ta.value.trim();
-          if (!updated) return;
-          item.text = updated;
+          if (hasStructured) {
+            const fields = {
+              limit: box.querySelector('textarea[data-field="limit"]').value.trim(),
+              expand: box.querySelector('textarea[data-field="expand"]').value.trim(),
+              choose: box.querySelector('textarea[data-field="choose"]').value.trim(),
+            };
+            const combined = formatStructuredTaskText(fields);
+            if (!combined) return;
+            item.fields = fields;
+            item.text = combined;
+          } else {
+            const updated = firstTa.value.trim();
+            if (!updated) return;
+            item.text = updated;
+          }
           item.level = editLevel;
           item.updatedAt = Date.now();
           saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
@@ -1165,9 +1249,9 @@
         });
         bodyEl.replaceWith(box);
         if (footEl) footEl.classList.add('hidden');
-        ta.focus();
-        ta.setSelectionRange(ta.value.length, ta.value.length);
-        bringEditableToTop(ta);
+        firstTa.focus();
+        firstTa.setSelectionRange(firstTa.value.length, firstTa.value.length);
+        bringEditableToTop(firstTa);
       });
       li.querySelector('.toggle-done').addEventListener('click', () => {
         const snapshot = {
@@ -1265,8 +1349,17 @@
 
   taskComposeForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const text = taskInput.value.trim();
-    if (!text) return;
+    const fields = {
+      limit: taskInputLimit ? taskInputLimit.value.trim() : '',
+      expand: taskInputExpand ? taskInputExpand.value.trim() : '',
+      choose: taskInputChoose ? taskInputChoose.value.trim() : '',
+    };
+    const text = formatStructuredTaskText(fields);
+    if (!text) {
+      showToast('请至少填写其中一项内容');
+      if (taskInputLimit) taskInputLimit.focus();
+      return;
+    }
     const nowMs = Date.now();
     const now = new Date(nowMs);
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -1276,6 +1369,7 @@
       id: nowMs,
       updatedAt: nowMs,
       level: selectedLevel,
+      fields,
       text,
       dateStr,
       time: timeStr,
@@ -1283,7 +1377,9 @@
     });
     saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
     recordLocalBackupSnapshot();
-    taskInput.value = '';
+    if (taskInputLimit) taskInputLimit.value = '';
+    if (taskInputExpand) taskInputExpand.value = '';
+    if (taskInputChoose) taskInputChoose.value = '';
     renderPublishedTasks();
     scheduleCloudSync(true);
     showToast(`已发布层次 ${selectedLevel} · 自动同步云端`);
