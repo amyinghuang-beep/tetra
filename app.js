@@ -267,12 +267,19 @@
   const legacySyncMeta = loadJSON(STORAGE_KEYS.SYNC_META, null);
   const syncMeta =
     legacySyncMeta && legacySyncMeta.v === 3
-      ? { ...legacySyncMeta, room: 'default' }
+      ? {
+          ...legacySyncMeta,
+          room: 'default',
+          accumVersion: Number(legacySyncMeta.accumVersion) || 0,
+          settingsVersion: Number(legacySyncMeta.settingsVersion) || 0,
+        }
       : {
           v: 3,
           room: 'default',
           updatedAt: 0,
+          settingsVersion: (legacySyncMeta && Number(legacySyncMeta.settingsVersion)) || 0,
           settingsUpdatedAt: (legacySyncMeta && Number(legacySyncMeta.settingsUpdatedAt)) || 0,
+          accumVersion: (legacySyncMeta && Number(legacySyncMeta.accumVersion)) || 0,
           accumUpdatedAt: (legacySyncMeta && Number(legacySyncMeta.accumUpdatedAt)) || 0,
           dirty: false,
         };
@@ -280,6 +287,20 @@
     saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
   }
   let localWriteSeq = 0;
+  let pendingAccumEditVer = 0;
+
+  function markLocalAccumEdit() {
+    syncMeta.accumVersion = (Number(syncMeta.accumVersion) || 0) + 1;
+    syncMeta.accumUpdatedAt = Math.max(Date.now(), (Number(syncMeta.accumUpdatedAt) || 0) + 1);
+    pendingAccumEditVer = syncMeta.accumVersion;
+    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+  }
+
+  function markLocalSettingsEdit() {
+    syncMeta.settingsVersion = (Number(syncMeta.settingsVersion) || 0) + 1;
+    syncMeta.settingsUpdatedAt = Math.max(Date.now(), (Number(syncMeta.settingsUpdatedAt) || 0) + 1);
+    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+  }
 
   function recordLocalBackupSnapshot() {
     try {
@@ -833,21 +854,22 @@
       accumStore.manualOverride[currentFaceId] = true;
       isPaused = false;
       lastTickTime = Date.now();
+      markLocalAccumEdit();
       saveJSON(STORAGE_KEYS.ACCUM, accumStore);
       showToast(`已开启继续计时（超出预设 ${formatGoalHoursLabel(goalMin)}）`);
     } else if (!isPaused) {
       accumStore.minutes[currentFaceId] = faceMins;
       accumStore.manualOverride[currentFaceId] = true;
-      syncMeta.accumUpdatedAt = Date.now();
-      saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
-      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
       isPaused = true;
+      markLocalAccumEdit();
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
       showToast('已暂停时间累积');
     } else {
       accumStore.minutes[currentFaceId] = faceMins;
       accumStore.manualOverride[currentFaceId] = true;
       isPaused = false;
       lastTickTime = Date.now();
+      markLocalAccumEdit();
       saveJSON(STORAGE_KEYS.ACCUM, accumStore);
       showToast('继续累积时间');
     }
@@ -903,6 +925,7 @@
   }
 
   faceProgressShell.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
     e.stopPropagation();
     const goalMin = getFaceGoalMinutes(currentFaceId);
     const curMins = getEffectiveMinutes(currentFaceId);
@@ -914,11 +937,14 @@
     scrub.prevOverride = !!accumStore.manualOverride[currentFaceId];
     scrub.maxScaleMins = curMins > goalMin ? curMins * 1.15 : goalMin;
 
-    faceProgressShell.setPointerCapture(e.pointerId);
+    try {
+      faceProgressShell.setPointerCapture(e.pointerId);
+    } catch {}
   });
 
   faceProgressShell.addEventListener('pointermove', (e) => {
     if (!scrub.pointerDown) return;
+    e.preventDefault();
     e.stopPropagation();
     // Require a 5px intentional drag before scrubbing so accidental taps never jump the timeline
     if (!scrub.active) {
@@ -950,8 +976,7 @@
         prevOverride: scrub.prevOverride,
       });
       if (timeUndoStack.length > 20) timeUndoStack.shift();
-      syncMeta.accumUpdatedAt = Date.now();
-      saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+      markLocalAccumEdit();
       saveJSON(STORAGE_KEYS.ACCUM, accumStore);
       scheduleCloudSync(true);
       showTempUndoButton(scrub.startMins);
@@ -971,8 +996,7 @@
         const entry = timeUndoStack.splice(i, 1)[0];
         accumStore.minutes[currentFaceId] = entry.prevMinutes;
         accumStore.manualOverride[currentFaceId] = isPaused ? true : entry.prevOverride;
-        syncMeta.accumUpdatedAt = Date.now();
-        saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+        markLocalAccumEdit();
         saveJSON(STORAGE_KEYS.ACCUM, accumStore);
         if (navigator.vibrate) navigator.vibrate(8);
         hideTempUndoButton();
@@ -1921,6 +1945,9 @@
       accumStore.minutes[currentFaceId] = getEffectiveMinutes(currentFaceId);
       accumStore.manualOverride[currentFaceId] = true;
       isPaused = true;
+      if (wasRunning) {
+        markLocalAccumEdit();
+      }
       saveJSON(STORAGE_KEYS.ACCUM, accumStore);
       syncPauseUI();
       if (wasRunning) {
@@ -2415,8 +2442,7 @@
     if (Number.isFinite(parsedHours) && parsedHours >= 0.5 && parsedHours <= 24) {
       settings.targetHours = parsedHours;
     }
-    syncMeta.settingsUpdatedAt = Date.now();
-    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+    markLocalSettingsEdit();
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
     renderMenuDots();
     updateBars();
@@ -3301,8 +3327,7 @@
 
   document.getElementById('btn-reset-settings').addEventListener('click', () => {
     settings = defaultSettings();
-    syncMeta.settingsUpdatedAt = Date.now();
-    saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+    markLocalSettingsEdit();
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
     renderMenuDots();
     updateBars();
@@ -3459,7 +3484,10 @@
     return {
       updatedAt: now,
       explicitUserAction,
+      explicitAccumEdit: pendingAccumEditVer > 0,
+      settingsVersion: Number(syncMeta.settingsVersion) || 0,
       settingsUpdatedAt: Number(syncMeta.settingsUpdatedAt) || 0,
+      accumVersion: Number(syncMeta.accumVersion) || 0,
       accumUpdatedAt: Number(syncMeta.accumUpdatedAt) || 0,
       settings,
       tasksByFace,
@@ -3542,9 +3570,9 @@
 
   // Non-destructive remote merge: NEVER wipes local notes/tasks that aren't in remote yet!
   // Returns { needsPushBack: boolean } when local had newer/extra items to rescue into cloud.
-  function applyRemoteState(remote, { skipAccum = false } = {}) {
+  function applyRemoteState(remote, { skipAccum = false, serverNowMs = 0 } = {}) {
     if (!remote || typeof remote !== 'object') return { needsPushBack: false };
-    const remoteTs = Number(remote.updatedAt) || 0;
+    const remoteTs = Number(remote.serverUpdatedAt) || Number(remote.updatedAt) || 0;
     const isRemoteNewer = remoteTs > (syncMeta.updatedAt || 0);
 
     // 1. Always merge deleted tombstones, 7-day trash & all 4 content collections non-destructively!
@@ -3608,39 +3636,47 @@
       saveJSON(STORAGE_KEYS.OVERVIEWS, overviewsByFace);
     }
 
-    // 2. Settings: only apply remote settings when remote is explicitly newer
+    // 2. Settings: clock-independent logical version wins (immune to cross-device clock skew)
+    const remoteSetVer = Number(remote.settingsVersion) || 0;
+    const localSetVer = Number(syncMeta.settingsVersion) || 0;
     const remoteSettingsTs = Number(remote.settingsUpdatedAt) || (isRemoteNewer ? remoteTs : 0);
     const localSettingsTs = Number(syncMeta.settingsUpdatedAt) || 0;
-    if (remote.settings && remote.settings.slots && remoteSettingsTs > localSettingsTs) {
+    const remoteSettingsWin =
+      (remoteSetVer > localSetVer) ||
+      (remoteSetVer === localSetVer && remoteSetVer === 0 && remoteSettingsTs > localSettingsTs);
+    if (remote.settings && remote.settings.slots && remoteSettingsWin) {
       settings = remote.settings;
       getOrderedScheduleFaces();
+      syncMeta.settingsVersion = remoteSetVer;
       syncMeta.settingsUpdatedAt = remoteSettingsTs;
       saveJSON(STORAGE_KEYS.SETTINGS, settings);
     }
 
-    // 3. Accum store & active session: NEVER overwrite an active drag or a newer local scrub/pause!
-    const localAccumTs = Number(syncMeta.accumUpdatedAt) || 0;
-    const remoteAccumTs = Number(remote.accumUpdatedAt) || 0;
-    const canApplyAccum = !skipAccum && !scrub.pointerDown && !scrub.active;
-    let localAccumIsNewer = localAccumTs > remoteAccumTs;
+    // 3. Accum store & active session: clock-independent accumVersion prevents ANY snap-back!
+    const localAccumVer = Number(syncMeta.accumVersion) || 0;
+    const remoteAccumVer = Number(remote.accumVersion) || 0;
+    const canApplyAccum = !skipAccum && !scrub.pointerDown && !scrub.active && pendingAccumEditVer === 0;
+    const localAccumIsNewer = localAccumVer > remoteAccumVer || pendingAccumEditVer > 0;
+    const remoteAccumIsNewer = remoteAccumVer > localAccumVer;
+    const shouldApplyAccumBlock = canApplyAccum && !localAccumIsNewer && (remoteAccumIsNewer || isRemoteNewer);
 
-    if (isRemoteNewer && canApplyAccum) {
-      syncMeta.updatedAt = remoteTs;
+    if (shouldApplyAccumBlock) {
+      if (isRemoteNewer) syncMeta.updatedAt = remoteTs;
       if (remote.accumStore && remote.accumStore.minutes) {
         if (remote.accumStore.cycleKey && remote.accumStore.cycleKey !== accumStore.cycleKey) {
           if (remote.accumStore.cycleKey > (accumStore.cycleKey || '')) {
             accumStore = remote.accumStore;
           }
-        } else if (!localAccumIsNewer) {
+        } else {
           for (const face of ALL_FACES) {
             const rm = Math.max(0, Number(remote.accumStore.minutes[face]) || 0);
             const lm = Math.max(0, Number(accumStore.minutes[face]) || 0);
             const rOv = !!(remote.accumStore.manualOverride && remote.accumStore.manualOverride[face]);
-            if (remoteAccumTs > localAccumTs && rOv) {
+            if (remoteAccumIsNewer) {
               accumStore.minutes[face] = rm;
-              accumStore.manualOverride[face] = true;
-            } else if (remoteAccumTs === localAccumTs && rOv && accumStore.manualOverride[face]) {
-              // Equal timestamp after our own push response: keep local exact value
+              accumStore.manualOverride[face] = rOv;
+            } else if (accumStore.manualOverride[face]) {
+              // Same logical version and locally overridden: never let stale value jump it back
               accumStore.minutes[face] = lm;
             } else {
               accumStore.minutes[face] = Math.max(lm, rm);
@@ -3648,32 +3684,44 @@
             }
           }
         }
-        if (remoteAccumTs > localAccumTs) syncMeta.accumUpdatedAt = remoteAccumTs;
+        if (remoteAccumIsNewer) {
+          syncMeta.accumVersion = remoteAccumVer;
+          syncMeta.accumUpdatedAt = Math.max(Number(remote.accumUpdatedAt) || 0, Number(syncMeta.accumUpdatedAt) || 0);
+        }
         if (!accumStore.manualOverride) {
           accumStore.manualOverride = { zhen: false, mei: false, shan: false, han: false, tetra: false };
         }
         if (!accumStore.overtimeAllowed) {
           accumStore.overtimeAllowed = { zhen: false, mei: false, shan: false, han: false, tetra: false };
         }
-        if (remote.accumStore.overtimeAllowed && !localAccumIsNewer) {
+        if (remote.accumStore.overtimeAllowed) {
           for (const face of ALL_FACES) {
-            if (remote.accumStore.overtimeAllowed[face]) accumStore.overtimeAllowed[face] = true;
+            if (remoteAccumIsNewer) {
+              accumStore.overtimeAllowed[face] = !!remote.accumStore.overtimeAllowed[face];
+            } else if (remote.accumStore.overtimeAllowed[face]) {
+              accumStore.overtimeAllowed[face] = true;
+            }
           }
         }
         if (accumStore.minutes.tetra === undefined) accumStore.minutes.tetra = 0;
       }
 
       const sess = remote.session;
-      if (sess && FACES[sess.activeFaceId] && !localAccumIsNewer && !syncMeta.dirty) {
+      if (sess && FACES[sess.activeFaceId] && !syncMeta.dirty) {
         isPaused = !!sess.isPaused;
         const baseMins = Number(sess.baseMinutes) || 0;
-        const elapsedMins = isPaused ? 0 : Math.max(0, (Date.now() - (Number(sess.startedAtMs) || Date.now())) / 60000);
-        if (remoteAccumTs > localAccumTs) {
+        // Compute elapsed ONLY from single Vercel server clock (zero device clock skew!)
+        let elapsedMins = 0;
+        if (!isPaused && serverNowMs > 0 && Number(sess.serverStartedAtMs) > 0) {
+          elapsedMins = clamp((serverNowMs - Number(sess.serverStartedAtMs)) / 60000, 0, 1440);
+        }
+        if (remoteAccumIsNewer) {
           accumStore.minutes[sess.activeFaceId] = baseMins + elapsedMins;
+          accumStore.manualOverride[sess.activeFaceId] = true;
         } else if (!accumStore.manualOverride[sess.activeFaceId]) {
           accumStore.minutes[sess.activeFaceId] = Math.max(accumStore.minutes[sess.activeFaceId] || 0, baseMins + elapsedMins);
+          accumStore.manualOverride[sess.activeFaceId] = true;
         }
-        accumStore.manualOverride[sess.activeFaceId] = true;
         saveJSON(STORAGE_KEYS.ACCUM, accumStore);
 
         if (currentView === 'face' && sess.activeFaceId !== currentFaceId && !scrub.active && !isEditingOverview && !syncMeta.dirty) {
@@ -3686,7 +3734,7 @@
     }
 
     // Re-render UI cleanly without interrupting active inline edits
-    if (localContentChanged || (isRemoteNewer && canApplyAccum)) {
+    if (localContentChanged || shouldApplyAccumBlock) {
       const isEditingTask = !!(publishedList && publishedList.querySelector('.inline-edit-box'));
       const isEditingDawn = !!(dawnHistoryList && dawnHistoryList.querySelector('.inline-edit-box'));
       const isEditingGap = !!(gapHistoryList && gapHistoryList.querySelector('.inline-edit-box'));
@@ -3699,12 +3747,14 @@
       updateBars();
     }
 
-    return { needsPushBack: remoteMissingLocalContent || localAccumIsNewer };
+    return { needsPushBack: remoteMissingLocalContent || localAccumIsNewer || localSetVer > remoteSetVer };
   }
 
-  async function pushCloudState(explicitUserAction = true, { keepalive = false } = {}) {
+  async function pushCloudState(explicitUserAction = true, { keepalive = false, forceConcurrent = false } = {}) {
     if (syncState.available === false && syncState.reason === 'local_preview') return false;
-    if (syncState.isPushing && !keepalive) return false;
+    // Enforce strict single-flight ordering so two rapid drags never arrive out of order on the server
+    // (only allow bypassing the lock on pagehide/background flush).
+    if (syncState.isPushing && !forceConcurrent) return false;
 
     if (explicitUserAction) {
       syncMeta.dirty = true;
@@ -3714,6 +3764,7 @@
 
     syncState.isPushing = true;
     const pushSeq = localWriteSeq;
+    const pushAccumEditVer = pendingAccumEditVer;
     const payload = buildSyncPayload(explicitUserAction);
 
     try {
@@ -3741,15 +3792,27 @@
         syncState.reason = null;
         syncState.hasSyncedOnce = true;
         syncState.lastPushMs = Date.now();
-        // Only clear dirty if no newer local write happened while this POST was in flight!
+        // Only clear dirty / pending accum edit if no newer local write happened while this POST was in flight!
         if (localWriteSeq === pushSeq) {
           syncMeta.dirty = false;
         }
+        if (pendingAccumEditVer === pushAccumEditVer) {
+          pendingAccumEditVer = 0;
+        }
         if (data && data.state) {
+          // Adopt server's bumped accumVersion so future pushes stay strictly monotonic
+          const srvAccumVer = Number(data.state.accumVersion) || 0;
+          if (srvAccumVer > (Number(syncMeta.accumVersion) || 0) && pendingAccumEditVer === 0) {
+            syncMeta.accumVersion = srvAccumVer;
+          }
           // Always apply server's merged union so we immediately absorb items from other devices too!
-          applyRemoteState(data.state, { skipAccum: localWriteSeq !== pushSeq || scrub.pointerDown || scrub.active });
-          if (data.state.updatedAt) {
-            syncMeta.updatedAt = Math.max(syncMeta.updatedAt || 0, Number(data.state.updatedAt) || payload.updatedAt);
+          applyRemoteState(data.state, {
+            skipAccum: localWriteSeq !== pushSeq || pendingAccumEditVer > 0 || scrub.pointerDown || scrub.active,
+            serverNowMs: Number(data.serverNowMs) || 0,
+          });
+          const srvTs = Number(data.state.serverUpdatedAt) || Number(data.state.updatedAt) || 0;
+          if (srvTs) {
+            syncMeta.updatedAt = Math.max(syncMeta.updatedAt || 0, srvTs);
           }
         }
         saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
@@ -3814,8 +3877,11 @@
         syncState.hasSyncedOnce = true;
         updateSyncBadge();
         if (data && data.state) {
-          const skipAccum = scrub.pointerDown || scrub.active || localWriteSeq !== pullStartSeq || syncMeta.dirty;
-          const { needsPushBack } = applyRemoteState(data.state, { skipAccum });
+          const skipAccum = scrub.pointerDown || scrub.active || localWriteSeq !== pullStartSeq || syncMeta.dirty || pendingAccumEditVer > 0;
+          const { needsPushBack } = applyRemoteState(data.state, {
+            skipAccum,
+            serverNowMs: Number(data.serverNowMs) || 0,
+          });
           // Rescue any local unsynced notes/tasks or flush pending dirty edits immediately!
           if (needsPushBack || syncMeta.dirty || (isUntouchedDefaultSnapshot(data.state) && hasLocalCustomData())) {
             await pushCloudState(true, { keepalive: true });
@@ -3853,7 +3919,7 @@
 
   window.addEventListener('pagehide', () => {
     if (syncMeta.dirty) {
-      pushCloudState(true, { keepalive: true });
+      pushCloudState(true, { keepalive: true, forceConcurrent: true });
     }
   });
 
@@ -3861,7 +3927,7 @@
     if (document.visibilityState === 'visible') {
       pullCloudState(true);
     } else if (syncMeta.dirty || (syncState.available === true && syncState.hasSyncedOnce)) {
-      pushCloudState(syncMeta.dirty, { keepalive: true });
+      pushCloudState(syncMeta.dirty, { keepalive: true, forceConcurrent: true });
     }
   });
 
@@ -4950,6 +5016,7 @@
           accumStore.minutes[currentFaceId] = goalMin;
           accumStore.manualOverride[currentFaceId] = true;
           isPaused = true;
+          markLocalAccumEdit();
           saveJSON(STORAGE_KEYS.ACCUM, accumStore);
           updateBars();
           scheduleCloudSync(true);

@@ -156,18 +156,38 @@ function mergeOverviews(ovA, ovB, incomingIsNewer) {
 function mergeAccumStore(existing, incoming) {
   const ex = existing && existing.accumStore;
   const inc = incoming && incoming.accumStore;
-  if (!ex || !ex.minutes) return inc || { cycleKey: '', minutes: {}, manualOverride: {} };
-  if (!inc || !inc.minutes) return ex;
+  const exVer = Number(existing && existing.accumVersion) || 0;
+  const incVer = Number(incoming && incoming.accumVersion) || 0;
+  const isExplicitEdit = Boolean(incoming && incoming.explicitAccumEdit);
+
+  if (!ex || !ex.minutes) {
+    return {
+      accumStore: inc || { cycleKey: '', minutes: {}, manualOverride: {}, overtimeAllowed: {} },
+      accumVersion: Math.max(exVer, incVer, isExplicitEdit ? 1 : 0),
+      incomingWon: true,
+    };
+  }
+  if (!inc || !inc.minutes) {
+    return { accumStore: ex, accumVersion: exVer, incomingWon: false };
+  }
 
   const exKey = String(ex.cycleKey || '');
   const incKey = String(inc.cycleKey || '');
   if (incKey && exKey && incKey !== exKey) {
-    return incKey > exKey ? inc : ex;
+    const pickInc = incKey > exKey;
+    return {
+      accumStore: pickInc ? inc : ex,
+      accumVersion: Math.max(exVer, incVer) + (pickInc && isExplicitEdit ? 1 : 0),
+      incomingWon: pickInc,
+    };
   }
 
-  const exAccumTs = Number(existing.accumUpdatedAt) || 0;
-  const incAccumTs = Number(incoming.accumUpdatedAt) || 0;
-  const preferIncomingScrub = incAccumTs > exAccumTs;
+  // Clock-independent logical version check:
+  // - An explicit live user drag/pause/undo (isExplicitEdit=true) ALWAYS wins & bumps accumVersion = max + 1,
+  //   even if this device just woke from background with an older accumVersion or skewed clock!
+  // - Background heartbeats / non-edit syncs (isExplicitEdit=false) NEVER overwrite a newer accumVersion.
+  const incomingWins = isExplicitEdit || (incVer > exVer);
+  const existingWins = !incomingWins && exVer > incVer;
 
   const minutes = {};
   const manualOverride = {};
@@ -180,26 +200,35 @@ function mergeAccumStore(existing, incoming) {
     const exOt = !!(ex.overtimeAllowed && ex.overtimeAllowed[face]);
     const incOt = !!(inc.overtimeAllowed && inc.overtimeAllowed[face]);
 
-    if (preferIncomingScrub && incOv) {
+    if (incomingWins) {
       minutes[face] = im;
-      manualOverride[face] = true;
+      manualOverride[face] = incOv;
       overtimeAllowed[face] = incOt;
-    } else if (!preferIncomingScrub && exOv && exAccumTs > incAccumTs) {
+    } else if (existingWins) {
       minutes[face] = em;
-      manualOverride[face] = true;
+      manualOverride[face] = exOv;
       overtimeAllowed[face] = exOt;
     } else {
+      // Same version & not an explicit scrub: allow normal forward timer ticking, never drop manualOverride
       minutes[face] = Math.max(em, im);
       manualOverride[face] = exOv || incOv;
       overtimeAllowed[face] = exOt || incOt;
     }
   }
 
+  const nextVer = isExplicitEdit
+    ? Math.max(exVer, incVer) + 1
+    : Math.max(exVer, incVer);
+
   return {
-    cycleKey: incKey || exKey,
-    minutes,
-    manualOverride,
-    overtimeAllowed,
+    accumStore: {
+      cycleKey: incKey || exKey,
+      minutes,
+      manualOverride,
+      overtimeAllowed,
+    },
+    accumVersion: nextVer,
+    incomingWon: incomingWins,
   };
 }
 
@@ -256,8 +285,12 @@ function mergeStates(existing, incoming) {
   if (!existing || typeof existing !== 'object') {
     const deletedIds = mergeDeletedIds({}, incoming.deletedIds);
     const purgedTrashIds = mergeDeletedIds({}, incoming.purgedTrashIds);
+    const firstSession = incoming.session ? { ...incoming.session, serverStartedAtMs: now } : null;
     return {
       ...incoming,
+      serverUpdatedAt: now,
+      accumVersion: Math.max(Number(incoming.accumVersion) || 0, incoming.explicitAccumEdit ? 1 : 0),
+      settingsVersion: Number(incoming.settingsVersion) || 0,
       deletedIds,
       purgedTrashIds,
       trashItems: mergeTrashItems([], incoming.trashItems, purgedTrashIds, now),
@@ -266,10 +299,13 @@ function mergeStates(existing, incoming) {
       boundaryNotesByFace: mergeFaceCollection({}, incoming.boundaryNotesByFace, deletedIds),
       standNotesByFace: mergeFaceCollection({}, incoming.standNotesByFace, deletedIds),
       gapNotesBySlot: mergeGapCollection({}, incoming.gapNotesBySlot, deletedIds),
-      updatedAt: Math.max(now, Number(incoming.updatedAt) || 0),
+      session: firstSession,
+      updatedAt: now,
     };
   }
 
+  const existingServerTs = Number(existing.serverUpdatedAt) || 0;
+  const serverUpdatedAt = Math.max(now, existingServerTs + 1);
   const existingTs = Number(existing.updatedAt) || 0;
   const incomingTs = Number(incoming.updatedAt) || 0;
   const incomingIsNewer = incomingTs >= existingTs;
@@ -285,29 +321,43 @@ function mergeStates(existing, incoming) {
   const overviewsByFace = mergeOverviews(existing.overviewsByFace, incoming.overviewsByFace, incomingIsNewer);
   const trashItems = mergeTrashItems(existing.trashItems, incoming.trashItems, purgedTrashIds, now);
 
-  // Settings: only overwrite if incoming settings are explicitly newer
+  // Settings: clock-independent logical version wins; fallback to timestamp only when both versions are 0
+  const exSetVer = Number(existing.settingsVersion) || 0;
+  const incSetVer = Number(incoming.settingsVersion) || 0;
   const exSetTs = Number(existing.settingsUpdatedAt) || (existing.explicitUserAction ? existingTs : 0);
   const incSetTs = Number(incoming.settingsUpdatedAt) || (incoming.explicitUserAction ? incomingTs : 0);
-  const settings = (incSetTs >= exSetTs && incoming.settings && incoming.settings.slots)
+  const incomingSettingsWin =
+    (incSetVer > exSetVer) ||
+    (incSetVer === exSetVer && incSetVer === 0 && incSetTs >= exSetTs);
+  const settings = (incomingSettingsWin && incoming.settings && incoming.settings.slots)
     ? incoming.settings
     : (existing.settings || incoming.settings);
+  const settingsVersion = Math.max(exSetVer, incSetVer);
   const settingsUpdatedAt = Math.max(exSetTs, incSetTs);
 
-  // Accumulation store
-  const accumStore = mergeAccumStore(existing, incoming);
-  const accumUpdatedAt = Math.max(Number(existing.accumUpdatedAt) || 0, Number(incoming.accumUpdatedAt) || 0);
+  // Accumulation store (clock-independent logical version)
+  const accumMerged = mergeAccumStore(existing, incoming);
+  const accumStore = accumMerged.accumStore;
+  const accumVersion = accumMerged.accumVersion;
+  const accumUpdatedAt = Math.max(now, Number(existing.accumUpdatedAt) || 0, Number(incoming.accumUpdatedAt) || 0);
 
-  // Session: prefer newer startedAtMs / timestamp
-  const exSessTs = Number(existing.session && existing.session.startedAtMs) || existingTs;
-  const incSessTs = Number(incoming.session && incoming.session.startedAtMs) || incomingTs;
-  const session = (incSessTs >= exSessTs && incoming.session)
-    ? incoming.session
-    : (existing.session || incoming.session);
+  // Session: update with server clock whenever incoming accum won or explicit user action without stale accumVersion
+  const exAccumVer = Number(existing.accumVersion) || 0;
+  const incAccumVer = Number(incoming.accumVersion) || 0;
+  let session = existing.session || null;
+  if (incoming.session && (accumMerged.incomingWon || (incAccumVer >= exAccumVer && incoming.explicitUserAction))) {
+    session = { ...incoming.session, serverStartedAtMs: now };
+  } else if (!session && incoming.session) {
+    session = { ...incoming.session, serverStartedAtMs: now };
+  }
 
   return {
-    updatedAt: Math.max(now, existingTs, incomingTs),
+    updatedAt: serverUpdatedAt,
+    serverUpdatedAt,
     explicitUserAction: Boolean(existing.explicitUserAction || incoming.explicitUserAction),
+    settingsVersion,
     settingsUpdatedAt,
+    accumVersion,
     accumUpdatedAt,
     settings,
     tasksByFace,
@@ -366,7 +416,7 @@ export default async function handler(req, res) {
 
       const data = await redisCommand(redisUrl, redisToken, ['GET', key]);
       const parsed = parseStoredValue(data && data.result);
-      return res.status(200).json({ ok: true, configured: true, state: parsed });
+      return res.status(200).json({ ok: true, configured: true, serverNowMs: Date.now(), state: parsed });
     }
 
     if (req.method === 'POST' || req.method === 'PUT') {
@@ -401,6 +451,7 @@ export default async function handler(req, res) {
         ok: true,
         configured: true,
         merged: mergedFp !== incFp,
+        serverNowMs: Date.now(),
         state: mergedState,
       });
     }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tetrahedron-space-v61';
+const CACHE_NAME = 'tetrahedron-space-v62';
 const CORE_ASSETS = [
   './',
   './index.html',
