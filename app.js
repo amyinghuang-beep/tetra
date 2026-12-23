@@ -1123,9 +1123,9 @@
   };
 
   const TETRA_STEP_LABELS = {
-    limit: '思考的方向 · Buddha',
-    expand: '决策的方向 · Yeshua',
-    choose: '行动的方向 · 道',
+    limit: '收集证据的方向 · Buddha',
+    expand: '预测模型的方向 · Yeshua',
+    choose: '预期结果的方向 · 道',
   };
 
   const TETRA_STEP_PLACEHOLDERS = {
@@ -1138,16 +1138,20 @@
   const taskLabelLimit = document.getElementById('task-label-limit');
   const taskLabelExpand = document.getElementById('task-label-expand');
   const taskLabelChoose = document.getElementById('task-label-choose');
+  const taskChooseCheckWrap = document.getElementById('task-choose-check-wrap');
+  const taskInputChooseCheck = document.getElementById('task-input-choose-check');
 
   function getTaskStepConfig(faceId) {
     if (faceId === 'tetra') {
       return {
+        isCheckStep3: false,
         labels: TETRA_STEP_LABELS,
         placeholders: TETRA_STEP_PLACEHOLDERS,
         sub: '在步骤之间，你要把这种弥散的力量转化成通向解脱的创造性的方向。创造性的方向有三个——',
       };
     }
     return {
+      isCheckStep3: true,
       labels: TASK_STEP_LABELS,
       placeholders: TASK_STEP_PLACEHOLDERS,
       sub: '选择 3 / 4 / 5 / 7 / 8 层次，聚焦下一个要打开的空间',
@@ -1156,18 +1160,26 @@
 
   function formatStructuredTaskText(fields, faceId = currentFaceId) {
     if (!fields || typeof fields !== 'object') return '';
-    const { labels } = getTaskStepConfig(faceId);
+    const { labels, isCheckStep3 } = getTaskStepConfig(faceId);
     const parts = [];
     if (fields.limit && fields.limit.trim()) parts.push(`${labels.limit}\n${fields.limit.trim()}`);
     if (fields.expand && fields.expand.trim()) parts.push(`${labels.expand}\n${fields.expand.trim()}`);
-    if (fields.choose && fields.choose.trim()) parts.push(`${labels.choose}\n${fields.choose.trim()}`);
+    if (isCheckStep3) {
+      if (fields.chooseChecked) {
+        parts.push(`☑ ${labels.choose}`);
+      } else if (fields.choose && fields.choose.trim()) {
+        parts.push(`${labels.choose}\n${fields.choose.trim()}`);
+      }
+    } else if (fields.choose && fields.choose.trim()) {
+      parts.push(`${labels.choose}\n${fields.choose.trim()}`);
+    }
     return parts.join('\n\n');
   }
 
   function buildTaskBodyHTML(item, faceId = currentFaceId) {
     const f = item && item.fields;
-    if (f && (f.limit || f.expand || f.choose)) {
-      const { labels } = getTaskStepConfig(faceId);
+    if (f && (f.limit || f.expand || f.choose || f.chooseChecked !== undefined)) {
+      const { labels, isCheckStep3 } = getTaskStepConfig(faceId);
       const blocks = [];
       if (f.limit && f.limit.trim()) {
         blocks.push(`
@@ -1185,7 +1197,18 @@
           </div>
         `);
       }
-      if (f.choose && f.choose.trim()) {
+      if (isCheckStep3) {
+        const isChecked = !!f.chooseChecked || !!(f.choose && f.choose.trim());
+        blocks.push(`
+          <div class="published-step-block is-choice">
+            <button type="button" class="published-choice-toggle ${isChecked ? 'is-checked' : ''}" aria-pressed="${isChecked ? 'true' : 'false'}">
+              <span class="published-choice-check" aria-hidden="true">${isChecked ? '✓' : ''}</span>
+              <span>${labels.choose}</span>
+            </button>
+            ${f.choose && f.choose.trim() ? `<div class="published-step-text" style="margin-top:4px">${escapeHTML(f.choose.trim())}</div>` : ''}
+          </div>
+        `);
+      } else if (f.choose && f.choose.trim()) {
         blocks.push(`
           <div class="published-step-block is-choice">
             <div class="published-step-title">${labels.choose}</div>
@@ -1207,10 +1230,19 @@
     if (tasksSectionSub) tasksSectionSub.textContent = stepCfg.sub;
     if (taskLabelLimit) taskLabelLimit.textContent = stepCfg.labels.limit;
     if (taskLabelExpand) taskLabelExpand.textContent = stepCfg.labels.expand;
-    if (taskLabelChoose) taskLabelChoose.textContent = stepCfg.labels.choose;
+    if (taskLabelChoose) {
+      taskLabelChoose.textContent = stepCfg.labels.choose;
+      taskLabelChoose.classList.toggle('hidden', stepCfg.isCheckStep3);
+    }
+    if (taskInputChoose) {
+      taskInputChoose.placeholder = stepCfg.placeholders.choose;
+      taskInputChoose.classList.toggle('hidden', stepCfg.isCheckStep3);
+    }
+    if (taskChooseCheckWrap) {
+      taskChooseCheckWrap.classList.toggle('hidden', !stepCfg.isCheckStep3);
+    }
     if (taskInputLimit) taskInputLimit.placeholder = stepCfg.placeholders.limit;
     if (taskInputExpand) taskInputExpand.placeholder = stepCfg.placeholders.expand;
-    if (taskInputChoose) taskInputChoose.placeholder = stepCfg.placeholders.choose;
     publishedCount.textContent = `${list.length} 条`;
 
     publishedList.innerHTML = '';
@@ -1240,12 +1272,27 @@
         </div>
         ${buildTaskTimelineHTML(item, livePrevEndMin)}
       `;
+      const choiceToggleBtn = li.querySelector('.published-choice-toggle');
+      if (choiceToggleBtn) {
+        choiceToggleBtn.addEventListener('click', () => {
+          item.fields = item.fields || { limit: '', expand: '', choose: '' };
+          const curChecked = !!item.fields.chooseChecked || !!(item.fields.choose && item.fields.choose.trim());
+          item.fields.chooseChecked = !curChecked;
+          if (!item.fields.chooseChecked) item.fields.choose = '';
+          item.text = formatStructuredTaskText(item.fields, currentFaceId);
+          item.updatedAt = Date.now();
+          saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
+          recordLocalBackupSnapshot();
+          renderPublishedTasks();
+          scheduleCloudSync(true);
+        });
+      }
       li.querySelector('.edit-btn').addEventListener('click', () => {
         const bodyEl = li.querySelector('.published-body');
         const footEl = li.querySelector('.published-foot');
         if (!bodyEl || li.querySelector('.inline-edit-box')) return;
         let editLevel = String(item.level || '3');
-        const hasStructured = !!(item.fields && (item.fields.limit || item.fields.expand || item.fields.choose));
+        const hasStructured = !!(item.fields && (item.fields.limit || item.fields.expand || item.fields.choose || item.fields.chooseChecked !== undefined));
         const box = document.createElement('div');
         box.className = 'inline-edit-box';
         box.innerHTML = `
@@ -1261,10 +1308,20 @@
               <label class="task-step-label">${stepCfg.labels.expand}</label>
               <textarea data-field="expand" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="${stepCfg.placeholders.expand}"></textarea>
             </div>
-            <div class="task-step-field is-choice">
-              <label class="task-step-label">${stepCfg.labels.choose}</label>
-              <textarea data-field="choose" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="${stepCfg.placeholders.choose}"></textarea>
-            </div>
+            ${stepCfg.isCheckStep3 ? `
+              <div class="task-step-field is-choice">
+                <label class="task-choose-check-row">
+                  <input type="checkbox" data-field="chooseChecked" />
+                  <span class="task-choose-check-box" aria-hidden="true"></span>
+                  <span class="task-choose-check-text">${stepCfg.labels.choose}</span>
+                </label>
+              </div>
+            ` : `
+              <div class="task-step-field is-choice">
+                <label class="task-step-label">${stepCfg.labels.choose}</label>
+                <textarea data-field="choose" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="${stepCfg.placeholders.choose}"></textarea>
+              </div>
+            `}
           ` : `
             <textarea rows="3" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
           `}
@@ -1277,7 +1334,12 @@
         if (hasStructured) {
           box.querySelector('textarea[data-field="limit"]').value = item.fields.limit || '';
           box.querySelector('textarea[data-field="expand"]').value = item.fields.expand || '';
-          box.querySelector('textarea[data-field="choose"]').value = item.fields.choose || '';
+          if (stepCfg.isCheckStep3) {
+            const cb = box.querySelector('input[data-field="chooseChecked"]');
+            if (cb) cb.checked = !!item.fields.chooseChecked || !!(item.fields.choose && item.fields.choose.trim());
+          } else {
+            box.querySelector('textarea[data-field="choose"]').value = item.fields.choose || '';
+          }
         } else {
           firstTa.value = item.text || '';
         }
@@ -1290,12 +1352,19 @@
         box.querySelector('.cancel-edit-btn').addEventListener('click', () => renderPublishedTasks());
         box.querySelector('.save-edit-btn').addEventListener('click', () => {
           if (hasStructured) {
-            const fields = {
-              limit: box.querySelector('textarea[data-field="limit"]').value.trim(),
-              expand: box.querySelector('textarea[data-field="expand"]').value.trim(),
-              choose: box.querySelector('textarea[data-field="choose"]').value.trim(),
-            };
-            const combined = formatStructuredTaskText(fields);
+            const fields = stepCfg.isCheckStep3
+              ? {
+                  limit: box.querySelector('textarea[data-field="limit"]').value.trim(),
+                  expand: box.querySelector('textarea[data-field="expand"]').value.trim(),
+                  choose: '',
+                  chooseChecked: !!(box.querySelector('input[data-field="chooseChecked"]') && box.querySelector('input[data-field="chooseChecked"]').checked),
+                }
+              : {
+                  limit: box.querySelector('textarea[data-field="limit"]').value.trim(),
+                  expand: box.querySelector('textarea[data-field="expand"]').value.trim(),
+                  choose: box.querySelector('textarea[data-field="choose"]').value.trim(),
+                };
+            const combined = formatStructuredTaskText(fields, currentFaceId);
             if (!combined) return;
             item.fields = fields;
             item.text = combined;
@@ -1414,12 +1483,20 @@
 
   taskComposeForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const fields = {
-      limit: taskInputLimit ? taskInputLimit.value.trim() : '',
-      expand: taskInputExpand ? taskInputExpand.value.trim() : '',
-      choose: taskInputChoose ? taskInputChoose.value.trim() : '',
-    };
-    const text = formatStructuredTaskText(fields);
+    const stepCfg = getTaskStepConfig(currentFaceId);
+    const fields = stepCfg.isCheckStep3
+      ? {
+          limit: taskInputLimit ? taskInputLimit.value.trim() : '',
+          expand: taskInputExpand ? taskInputExpand.value.trim() : '',
+          choose: '',
+          chooseChecked: !!(taskInputChooseCheck && taskInputChooseCheck.checked),
+        }
+      : {
+          limit: taskInputLimit ? taskInputLimit.value.trim() : '',
+          expand: taskInputExpand ? taskInputExpand.value.trim() : '',
+          choose: taskInputChoose ? taskInputChoose.value.trim() : '',
+        };
+    const text = formatStructuredTaskText(fields, currentFaceId);
     if (!text) {
       showToast('请至少填写其中一项内容');
       if (taskInputLimit) taskInputLimit.focus();
@@ -1445,6 +1522,7 @@
     if (taskInputLimit) taskInputLimit.value = '';
     if (taskInputExpand) taskInputExpand.value = '';
     if (taskInputChoose) taskInputChoose.value = '';
+    if (taskInputChooseCheck) taskInputChooseCheck.checked = false;
     renderPublishedTasks();
     scheduleCloudSync(true);
     showToast(`已发布层次 ${selectedLevel} · 自动同步云端`);
@@ -1932,9 +2010,9 @@
 
   function formatGapText(fields) {
     const parts = [];
-    if (fields.think) parts.push(`【思考的方向 · Buddha】${fields.think}`);
-    if (fields.decide) parts.push(`【决策的方向 · Yeshua】${fields.decide}`);
-    if (fields.action) parts.push(`【行动的方向 · 道】${fields.action}`);
+    if (fields.think) parts.push(`【收集证据的方向 · Buddha】${fields.think}`);
+    if (fields.decide) parts.push(`【预测模型的方向 · Yeshua】${fields.decide}`);
+    if (fields.action) parts.push(`【预期结果的方向 · 道】${fields.action}`);
     return parts.join('\n');
   }
 
@@ -1959,7 +2037,7 @@
     if (f.think) {
       blocks.push(`
         <div class="task-step-section">
-          <div class="task-step-section-label">思考的方向 · Buddha</div>
+          <div class="task-step-section-label">收集证据的方向 · Buddha</div>
           <div class="task-step-section-text">${escapeHTML(f.think)}</div>
         </div>
       `);
@@ -1967,7 +2045,7 @@
     if (f.decide) {
       blocks.push(`
         <div class="task-step-section">
-          <div class="task-step-section-label">决策的方向 · Yeshua</div>
+          <div class="task-step-section-label">预测模型的方向 · Yeshua</div>
           <div class="task-step-section-text">${escapeHTML(f.decide)}</div>
         </div>
       `);
@@ -1975,7 +2053,7 @@
     if (f.action) {
       blocks.push(`
         <div class="task-step-section is-choice">
-          <div class="task-step-section-label">行动的方向 · 道</div>
+          <div class="task-step-section-label">预期结果的方向 · 道</div>
           <div class="task-step-section-text">${escapeHTML(f.action)}</div>
         </div>
       `);
@@ -2037,15 +2115,15 @@
         editBox.innerHTML = `
           <div class="task-edit-fields">
             <div class="task-step-field">
-              <label class="task-step-label">思考的方向 · Buddha</label>
+              <label class="task-step-label">收集证据的方向 · Buddha</label>
               <textarea class="inline-edit-textarea gap-edit-think" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="醒来、彻底看清"></textarea>
             </div>
             <div class="task-step-field">
-              <label class="task-step-label">决策的方向 · Yeshua</label>
+              <label class="task-step-label">预测模型的方向 · Yeshua</label>
               <textarea class="inline-edit-textarea gap-edit-decide" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="变得宽广、开阔、不再受挤压"></textarea>
             </div>
             <div class="task-step-field is-choice">
-              <label class="task-step-label">行动的方向 · 道</label>
+              <label class="task-step-label">预期结果的方向 · 道</label>
               <textarea class="inline-edit-textarea gap-edit-action" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="把内外通路一点点打通，让气顺畅流通"></textarea>
             </div>
           </div>

@@ -13,7 +13,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=58" />
+  <link rel="stylesheet" href="style.css?v=59" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -171,14 +171,20 @@
                 ></textarea>
               </div>
               <div class="task-step-field is-choice">
-                <label class="task-step-label" id="task-label-choose" for="task-input-choose">3. 大胆的选择那个更广袤空间的选项</label>
+                <label class="task-choose-check-row" id="task-choose-check-wrap" for="task-input-choose-check">
+                  <input type="checkbox" id="task-input-choose-check" />
+                  <span class="task-choose-check-box" aria-hidden="true"></span>
+                  <span class="task-choose-check-text">3. 大胆的选择那个更广袤空间的选项</span>
+                </label>
+                <label class="task-step-label hidden" id="task-label-choose" for="task-input-choose">预期结果的方向 · 道</label>
                 <textarea
                   id="task-input-choose"
+                  class="hidden"
                   rows="2"
                   autocomplete="on"
                   autocorrect="on"
                   spellcheck="true"
-                  placeholder="笃定写下并迈向那个更广袤的选择……"
+                  placeholder="把内外通路一点点打通，让气顺畅流通"
                 ></textarea>
               </div>
             </div>
@@ -503,7 +509,7 @@
           <form id="gap-compose-form" class="gap-compose-form">
             <div class="task-structured-card">
               <div class="task-step-field">
-                <label class="task-step-label" for="gap-input-think">思考的方向 · Buddha</label>
+                <label class="task-step-label" for="gap-input-think">收集证据的方向 · Buddha</label>
                 <textarea
                   id="gap-input-think"
                   rows="2"
@@ -514,7 +520,7 @@
                 ></textarea>
               </div>
               <div class="task-step-field">
-                <label class="task-step-label" for="gap-input-decide">决策的方向 · Yeshua</label>
+                <label class="task-step-label" for="gap-input-decide">预测模型的方向 · Yeshua</label>
                 <textarea
                   id="gap-input-decide"
                   rows="2"
@@ -525,7 +531,7 @@
                 ></textarea>
               </div>
               <div class="task-step-field is-choice">
-                <label class="task-step-label" for="gap-input-action">行动的方向 · 道</label>
+                <label class="task-step-label" for="gap-input-action">预期结果的方向 · 道</label>
                 <textarea
                   id="gap-input-action"
                   rows="2"
@@ -690,6 +696,6 @@
   <!-- Dedicated Print Root for clean A4 multi-page PDF export on Mac & iPhone -->
   <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
 
-  <script src="app.js?v=58"></script>
+  <script src="app.js?v=59"></script>
 </body>
 </html>
