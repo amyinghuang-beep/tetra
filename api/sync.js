@@ -7,6 +7,7 @@
 // 3. Automatic append-only revision backup ring (latest 50 content snapshots) in Redis for instant recovery.
 
 const ALL_FACES = ['zhen', 'mei', 'shan', 'han', 'tetra'];
+const GAP_SLOTS = ['gap_0', 'gap_1', 'gap_2', 'gap_3'];
 const MAX_HISTORY_SNAPSHOTS = 50;
 const TRASH_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days retention
 
@@ -132,6 +133,14 @@ function mergeFaceCollection(colA, colB, deletedIds) {
   return out;
 }
 
+function mergeGapCollection(colA, colB, deletedIds) {
+  const out = {};
+  for (const slot of GAP_SLOTS) {
+    out[slot] = mergeItemList(colA && colA[slot], colB && colB[slot], deletedIds);
+  }
+  return out;
+}
+
 function mergeOverviews(ovA, ovB, incomingIsNewer) {
   const out = {};
   for (const face of ALL_FACES) {
@@ -205,6 +214,12 @@ function contentFingerprint(state) {
       summary[colKey][face] = list.map((it) => `${it.id}:${getItemVersionTs(it)}:${String(it.text || '').length}:${it.done ? 1 : 0}`);
     }
   }
+  const gaps = state.gapNotesBySlot || {};
+  summary.gapNotesBySlot = {};
+  for (const slot of GAP_SLOTS) {
+    const list = Array.isArray(gaps[slot]) ? gaps[slot] : [];
+    summary.gapNotesBySlot[slot] = list.map((it) => `${it.id}:${getItemVersionTs(it)}:${String(it.text || '').length}`);
+  }
   return JSON.stringify(summary);
 }
 
@@ -250,6 +265,7 @@ function mergeStates(existing, incoming) {
       insightsByFace: mergeFaceCollection({}, incoming.insightsByFace, deletedIds),
       boundaryNotesByFace: mergeFaceCollection({}, incoming.boundaryNotesByFace, deletedIds),
       standNotesByFace: mergeFaceCollection({}, incoming.standNotesByFace, deletedIds),
+      gapNotesBySlot: mergeGapCollection({}, incoming.gapNotesBySlot, deletedIds),
       updatedAt: Math.max(now, Number(incoming.updatedAt) || 0),
     };
   }
@@ -265,6 +281,7 @@ function mergeStates(existing, incoming) {
   const insightsByFace = mergeFaceCollection(existing.insightsByFace, incoming.insightsByFace, deletedIds);
   const boundaryNotesByFace = mergeFaceCollection(existing.boundaryNotesByFace, incoming.boundaryNotesByFace, deletedIds);
   const standNotesByFace = mergeFaceCollection(existing.standNotesByFace, incoming.standNotesByFace, deletedIds);
+  const gapNotesBySlot = mergeGapCollection(existing.gapNotesBySlot, incoming.gapNotesBySlot, deletedIds);
   const overviewsByFace = mergeOverviews(existing.overviewsByFace, incoming.overviewsByFace, incomingIsNewer);
   const trashItems = mergeTrashItems(existing.trashItems, incoming.trashItems, purgedTrashIds, now);
 
@@ -298,6 +315,7 @@ function mergeStates(existing, incoming) {
     insightsByFace,
     boundaryNotesByFace,
     standNotesByFace,
+    gapNotesBySlot,
     deletedIds,
     trashItems,
     purgedTrashIds,

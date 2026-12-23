@@ -1645,8 +1645,8 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
 .menu-dot-btn {
@@ -1658,7 +1658,118 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   font-size: 12px;
   font-family: var(--font-display);
   cursor: pointer;
+  flex-shrink: 0;
   transition: all 0.2s ease;
+}
+
+/* Blank small circular button representing 「间隙」(inter-task reflection gap) */
+.menu-gap-btn {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(78, 51, 38, 0.26);
+  background: rgba(255, 252, 245, 0.52);
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.menu-gap-btn:hover {
+  transform: scale(1.12);
+  border-color: rgba(78, 51, 38, 0.58);
+  background: rgba(255, 252, 245, 0.94);
+  box-shadow: 0 3px 10px rgba(78, 51, 38, 0.12);
+}
+
+.menu-gap-btn:active {
+  transform: scale(0.95);
+}
+
+.menu-gap-btn.has-notes {
+  border-color: rgba(78, 51, 38, 0.44);
+  background: rgba(255, 252, 245, 0.84);
+}
+
+.menu-gap-btn.has-notes::after {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(78, 51, 38, 0.48);
+}
+
+/* Gap Reflection Bottom Sheet (间隙 · 思考 / 决策 / 行动) */
+.gap-sheet-panel {
+  max-height: 88%;
+}
+
+.gap-compose-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gap-compose-form textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(78, 51, 38, 0.15);
+  background: rgba(246, 238, 219, 0.34);
+  color: var(--ink-dark);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.gap-compose-form textarea:focus {
+  border-color: var(--ink-dark);
+  background: #ffffff;
+}
+
+.gap-history-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gap-card {
+  padding: 12px 13px;
+  border-radius: 13px;
+  background: rgba(255, 252, 245, 0.86);
+  border: 1px solid rgba(78, 51, 38, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gap-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.gap-card-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(78, 51, 38, 0.08);
+  color: var(--ink-dark);
 }
 
 .menu-dot-btn.active {

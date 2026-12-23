@@ -9,6 +9,7 @@
     INSIGHTS: 'tetra_space_insights_v1',
     BOUNDARY_NOTES: 'tetra_space_boundary_notes_v1',
     STAND_NOTES: 'tetra_space_stand_notes_v1',
+    GAP_NOTES: 'tetra_space_gap_notes_v1',
     DELETED_IDS: 'tetra_space_deleted_ids_v1',
     TRASH: 'tetra_space_trash_v1',
     PURGED_TRASH: 'tetra_space_purged_trash_v1',
@@ -89,6 +90,7 @@
 
   const SCHEDULE_FACES = ['zhen', 'mei', 'shan', 'han'];
   const ALL_FACES = ['zhen', 'mei', 'shan', 'han', 'tetra'];
+  const GAP_SLOTS = ['gap_0', 'gap_1', 'gap_2', 'gap_3'];
 
   // ================= SETTINGS & 24H CYCLE (Starts at 恒酣 start) =================
   const defaultSettings = () => ({
@@ -218,6 +220,19 @@
     tetra: [],
   });
 
+  let gapNotesBySlot = loadJSON(STORAGE_KEYS.GAP_NOTES, {
+    gap_0: [],
+    gap_1: [],
+    gap_2: [],
+    gap_3: [],
+  });
+  if (!gapNotesBySlot || typeof gapNotesBySlot !== 'object' || Array.isArray(gapNotesBySlot)) {
+    gapNotesBySlot = { gap_0: [], gap_1: [], gap_2: [], gap_3: [] };
+  }
+  for (const gs of GAP_SLOTS) {
+    if (!Array.isArray(gapNotesBySlot[gs])) gapNotesBySlot[gs] = [];
+  }
+
   let deletedIds = loadJSON(STORAGE_KEYS.DELETED_IDS, {});
   if (!deletedIds || typeof deletedIds !== 'object' || Array.isArray(deletedIds)) {
     deletedIds = {};
@@ -276,6 +291,7 @@
         insightsByFace,
         boundaryNotesByFace,
         standNotesByFace,
+        gapNotesBySlot,
         deletedIds,
       });
       if (safeRing.length > 20) safeRing.length = 20;
@@ -1794,9 +1810,46 @@
     }
   }
 
+  function getGapSlotMeta(slotKey) {
+    const ordered = getOrderedScheduleFaces();
+    const idx = Math.max(0, Math.min(3, Number(String(slotKey || 'gap_0').replace('gap_', '')) || 0));
+    const nextFace = FACES[ordered[idx]] || FACES.zhen;
+    const gapGuidingSub = '在步骤之间，你要把这种弥散的力量转化成通向解脱的创造性的方向。创造性的方向有三个——';
+    if (idx === 0) {
+      return {
+        slotKey: 'gap_0',
+        title: `间隙 · 启程 → ${nextFace.boundary}`,
+        shortLabel: `启程 → ${nextFace.boundary}`,
+        sub: gapGuidingSub,
+      };
+    }
+    const prevFace = FACES[ordered[idx - 1]] || FACES.zhen;
+    return {
+      slotKey: `gap_${idx}`,
+      title: `间隙 · ${prevFace.boundary} → ${nextFace.boundary}`,
+      shortLabel: `${prevFace.boundary} → ${nextFace.boundary}`,
+      sub: gapGuidingSub,
+    };
+  }
+
   function renderMenuDots() {
     menuFaceDots.innerHTML = '';
-    for (const id of getOrderedScheduleFaces()) {
+    const ordered = getOrderedScheduleFaces();
+    ordered.forEach((id, idx) => {
+      const slotKey = `gap_${idx}`;
+      const gapMeta = getGapSlotMeta(slotKey);
+      const hasNotes = Array.isArray(gapNotesBySlot[slotKey]) && gapNotesBySlot[slotKey].length > 0;
+      const gapBtn = document.createElement('button');
+      gapBtn.type = 'button';
+      gapBtn.className = `menu-gap-btn${hasNotes ? ' has-notes' : ''}`;
+      gapBtn.title = gapMeta.title;
+      gapBtn.setAttribute('aria-label', gapMeta.title);
+      gapBtn.dataset.gapSlot = slotKey;
+      gapBtn.addEventListener('click', () => {
+        openGapModal(slotKey);
+      });
+      menuFaceDots.appendChild(gapBtn);
+
       const face = FACES[id];
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1811,7 +1864,232 @@
         updateBars();
       });
       menuFaceDots.appendChild(btn);
+    });
+  }
+
+  // ================= GAP REFLECTION MODAL (间隙 · 思考 / 决策 / 行动) =================
+  const gapModal = document.getElementById('gap-modal');
+  const gapModalTitle = document.getElementById('gap-modal-title');
+  const gapModalSub = document.getElementById('gap-modal-sub');
+  const gapComposeForm = document.getElementById('gap-compose-form');
+  const gapInputThink = document.getElementById('gap-input-think');
+  const gapInputDecide = document.getElementById('gap-input-decide');
+  const gapInputAction = document.getElementById('gap-input-action');
+  const gapSlotHint = document.getElementById('gap-slot-hint');
+  const gapHistoryCount = document.getElementById('gap-history-count');
+  const gapHistoryList = document.getElementById('gap-history-list');
+
+  let activeGapSlot = 'gap_0';
+
+  function formatGapText(fields) {
+    const parts = [];
+    if (fields.think) parts.push(`【思考的方向 · Buddha】${fields.think}`);
+    if (fields.decide) parts.push(`【决策的方向 · Yeshua】${fields.decide}`);
+    if (fields.action) parts.push(`【行动的方向 · 道】${fields.action}`);
+    return parts.join('\n');
+  }
+
+  function extractGapFields(item) {
+    if (item && item.fields && typeof item.fields === 'object') {
+      return {
+        think: String(item.fields.think || '').trim(),
+        decide: String(item.fields.decide || '').trim(),
+        action: String(item.fields.action || '').trim(),
+      };
     }
+    return {
+      think: String((item && item.text) || '').trim(),
+      decide: '',
+      action: '',
+    };
+  }
+
+  function buildGapBodyHTML(item) {
+    const f = extractGapFields(item);
+    const blocks = [];
+    if (f.think) {
+      blocks.push(`
+        <div class="task-step-section">
+          <div class="task-step-section-label">思考的方向 · Buddha</div>
+          <div class="task-step-section-text">${escapeHTML(f.think)}</div>
+        </div>
+      `);
+    }
+    if (f.decide) {
+      blocks.push(`
+        <div class="task-step-section">
+          <div class="task-step-section-label">决策的方向 · Yeshua</div>
+          <div class="task-step-section-text">${escapeHTML(f.decide)}</div>
+        </div>
+      `);
+    }
+    if (f.action) {
+      blocks.push(`
+        <div class="task-step-section is-choice">
+          <div class="task-step-section-label">行动的方向 · 道</div>
+          <div class="task-step-section-text">${escapeHTML(f.action)}</div>
+        </div>
+      `);
+    }
+    if (!blocks.length) {
+      return `<div class="published-text">${escapeHTML(String((item && item.text) || ''))}</div>`;
+    }
+    return `<div class="task-structured-body">${blocks.join('')}</div>`;
+  }
+
+  function openGapModal(slotKey) {
+    activeGapSlot = GAP_SLOTS.includes(slotKey) ? slotKey : 'gap_0';
+    const meta = getGapSlotMeta(activeGapSlot);
+    if (gapModalTitle) gapModalTitle.textContent = meta.title;
+    if (gapModalSub) gapModalSub.textContent = meta.sub;
+    if (gapSlotHint) gapSlotHint.textContent = `当前位置：${meta.shortLabel}`;
+    renderGapHistory();
+    if (gapModal) openSheet(gapModal);
+  }
+
+  function renderGapHistory() {
+    if (!gapHistoryList) return;
+    const list = Array.isArray(gapNotesBySlot[activeGapSlot]) ? gapNotesBySlot[activeGapSlot] : [];
+    if (gapHistoryCount) gapHistoryCount.textContent = `${list.length} 条`;
+    gapHistoryList.innerHTML = '';
+
+    if (list.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'gap-card';
+      empty.innerHTML = `<div class="published-text" style="opacity:0.55; text-align:center; padding:8px 0;">这个间隙还没有记录。写下 Buddha · Yeshua · 道，让每一次迭代都有迹可循。</div>`;
+      gapHistoryList.appendChild(empty);
+      return;
+    }
+
+    const slotMeta = getGapSlotMeta(activeGapSlot);
+    for (const item of list) {
+      const li = document.createElement('li');
+      li.className = 'gap-card';
+      const displayDate = getItemDisplayDate(item);
+      const tagLabel = item.gapLabel || slotMeta.shortLabel;
+      li.innerHTML = `
+        <div class="gap-card-top">
+          <span class="gap-card-tag">${escapeHTML(tagLabel)}</span>
+          <div class="published-top-right">
+            <button type="button" class="card-action-btn gap-edit-btn">编辑</button>
+            <button type="button" class="card-action-btn is-danger gap-delete-btn">删除</button>
+            <span class="published-time">${escapeHTML(displayDate)}</span>
+          </div>
+        </div>
+        <div class="gap-card-body-wrap">${buildGapBodyHTML(item)}</div>
+      `;
+
+      li.querySelector('.gap-edit-btn').addEventListener('click', () => {
+        if (li.querySelector('.inline-edit-box')) return;
+        const bodyWrap = li.querySelector('.gap-card-body-wrap');
+        const cur = extractGapFields(item);
+        const editBox = document.createElement('div');
+        editBox.className = 'inline-edit-box';
+        editBox.innerHTML = `
+          <div class="task-edit-fields">
+            <div class="task-step-field">
+              <label class="task-step-label">思考的方向 · Buddha</label>
+              <textarea class="inline-edit-textarea gap-edit-think" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="醒来、彻底看清"></textarea>
+            </div>
+            <div class="task-step-field">
+              <label class="task-step-label">决策的方向 · Yeshua</label>
+              <textarea class="inline-edit-textarea gap-edit-decide" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="变得宽广、开阔、不再受挤压"></textarea>
+            </div>
+            <div class="task-step-field is-choice">
+              <label class="task-step-label">行动的方向 · 道</label>
+              <textarea class="inline-edit-textarea gap-edit-action" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="把内外通路一点点打通，让气顺畅流通"></textarea>
+            </div>
+          </div>
+          <div class="inline-edit-actions">
+            <button type="button" class="inline-edit-cancel">取消</button>
+            <button type="button" class="inline-edit-save">保存修改</button>
+          </div>
+        `;
+        const taThink = editBox.querySelector('.gap-edit-think');
+        const taDecide = editBox.querySelector('.gap-edit-decide');
+        const taAction = editBox.querySelector('.gap-edit-action');
+        taThink.value = cur.think;
+        taDecide.value = cur.decide;
+        taAction.value = cur.action;
+        bodyWrap.style.display = 'none';
+        bodyWrap.insertAdjacentElement('afterend', editBox);
+        taThink.focus();
+        taThink.setSelectionRange(taThink.value.length, taThink.value.length);
+        bringEditableToTop(taThink);
+
+        editBox.querySelector('.inline-edit-cancel').addEventListener('click', () => {
+          editBox.remove();
+          bodyWrap.style.display = '';
+          clearKeyboardEditingClasses();
+        });
+        editBox.querySelector('.inline-edit-save').addEventListener('click', () => {
+          const nextFields = {
+            think: taThink.value.trim(),
+            decide: taDecide.value.trim(),
+            action: taAction.value.trim(),
+          };
+          if (!nextFields.think && !nextFields.decide && !nextFields.action) {
+            showToast('至少填写 Buddha、Yeshua 或 道 中的一项');
+            return;
+          }
+          item.fields = nextFields;
+          item.text = formatGapText(nextFields);
+          item.updatedAt = Date.now();
+          saveJSON(STORAGE_KEYS.GAP_NOTES, gapNotesBySlot);
+          recordLocalBackupSnapshot();
+          clearKeyboardEditingClasses();
+          renderGapHistory();
+          scheduleCloudSync(true);
+          showToast('间隙记录已更新并同步');
+        });
+      });
+
+      li.querySelector('.gap-delete-btn').addEventListener('click', () => {
+        moveEntriesToTrash([{ faceId: activeGapSlot, category: 'gaps', item }]);
+        showToast('已移入垃圾站（保留 7 天，可随时恢复）');
+      });
+
+      gapHistoryList.appendChild(li);
+    }
+  }
+
+  if (gapComposeForm) {
+    gapComposeForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fields = {
+        think: gapInputThink ? gapInputThink.value.trim() : '',
+        decide: gapInputDecide ? gapInputDecide.value.trim() : '',
+        action: gapInputAction ? gapInputAction.value.trim() : '',
+      };
+      if (!fields.think && !fields.decide && !fields.action) {
+        showToast('请至少写下 Buddha、Yeshua 或 道 中的一项');
+        return;
+      }
+      const nowMs = Date.now();
+      const meta = getGapSlotMeta(activeGapSlot);
+      if (!Array.isArray(gapNotesBySlot[activeGapSlot])) {
+        gapNotesBySlot[activeGapSlot] = [];
+      }
+      gapNotesBySlot[activeGapSlot].unshift({
+        id: nowMs,
+        updatedAt: nowMs,
+        gapSlot: activeGapSlot,
+        gapLabel: meta.shortLabel,
+        fields,
+        text: formatGapText(fields),
+        dateStr: formatFullDateTime(nowMs),
+      });
+      saveJSON(STORAGE_KEYS.GAP_NOTES, gapNotesBySlot);
+      recordLocalBackupSnapshot();
+      if (gapInputThink) gapInputThink.value = '';
+      if (gapInputDecide) gapInputDecide.value = '';
+      if (gapInputAction) gapInputAction.value = '';
+      renderGapHistory();
+      renderMenuDots();
+      updateExportMatchSummary();
+      scheduleCloudSync(true);
+      showToast(`已记录间隙「${meta.shortLabel}」`);
+    });
   }
 
   // ================= LOTUS COUNTDOWN & ALARM (破 · 莲花倒计时) =================
@@ -2163,9 +2441,11 @@
     stand: { label: '站位与心法', short: '站位心法', getStore: () => standNotesByFace, storageKey: STORAGE_KEYS.STAND_NOTES },
     boundary: { label: '边界与预测模型', short: '边界模型', getStore: () => boundaryNotesByFace, storageKey: STORAGE_KEYS.BOUNDARY_NOTES },
     insights: { label: '历次所得交代', short: '所得交代', getStore: () => insightsByFace, storageKey: STORAGE_KEYS.INSIGHTS },
+    gaps: { label: '间隙（Buddha · Yeshua · 道）', short: '间隙反思', getStore: () => gapNotesBySlot, storageKey: STORAGE_KEYS.GAP_NOTES },
   };
 
   function getCategoryDisplayName(faceId, category) {
+    if (category === 'gaps') return '间隙 · Buddha / Yeshua / 道';
     const face = FACES[faceId] || FACES.zhen;
     if (category === 'tasks') return '下一个要进入的空间';
     if (category === 'stand') return `「${face.stand}」· 站位心法`;
@@ -2221,10 +2501,13 @@
       else if (sk === STORAGE_KEYS.INSIGHTS) saveJSON(sk, insightsByFace);
       else if (sk === STORAGE_KEYS.BOUNDARY_NOTES) saveJSON(sk, boundaryNotesByFace);
       else if (sk === STORAGE_KEYS.STAND_NOTES) saveJSON(sk, standNotesByFace);
+      else if (sk === STORAGE_KEYS.GAP_NOTES) saveJSON(sk, gapNotesBySlot);
     }
 
     renderPublishedTasks();
     if (!dawnResultView.classList.contains('hidden')) renderDawnInsights();
+    if (gapModal && !gapModal.classList.contains('hidden')) renderGapHistory();
+    renderMenuDots();
     renderTrinitySection();
     updateTrashBadges();
     renderTrashList();
@@ -2273,11 +2556,14 @@
       else if (sk === STORAGE_KEYS.INSIGHTS) saveJSON(sk, insightsByFace);
       else if (sk === STORAGE_KEYS.BOUNDARY_NOTES) saveJSON(sk, boundaryNotesByFace);
       else if (sk === STORAGE_KEYS.STAND_NOTES) saveJSON(sk, standNotesByFace);
+      else if (sk === STORAGE_KEYS.GAP_NOTES) saveJSON(sk, gapNotesBySlot);
     }
 
     recordLocalBackupSnapshot();
     renderPublishedTasks();
     if (!dawnResultView.classList.contains('hidden')) renderDawnInsights();
+    if (gapModal && !gapModal.classList.contains('hidden')) renderGapHistory();
+    renderMenuDots();
     renderTrinitySection();
     updateTrashBadges();
     renderTrashList();
@@ -2331,7 +2617,10 @@
     }
 
     for (const entry of trashItems) {
-      const face = FACES[entry.faceId] || FACES.zhen;
+      const isGap = entry.category === 'gaps';
+      const faceName = isGap
+        ? (entry.item && entry.item.gapLabel ? `间隙 · ${entry.item.gapLabel}` : getGapSlotMeta(entry.faceId).title)
+        : (FACES[entry.faceId] || FACES.zhen).name;
       const catLabel = getCategoryDisplayName(entry.faceId, entry.category);
       const origDate = getItemDisplayDate(entry.item);
       const li = document.createElement('li');
@@ -2339,7 +2628,7 @@
       li.innerHTML = `
         <div class="trash-card-top">
           <div class="trash-tags">
-            <span class="trash-tag">${escapeHTML(face.name)}</span>
+            <span class="trash-tag">${escapeHTML(faceName)}</span>
             <span class="trash-tag cat">${escapeHTML(catLabel)}</span>
             ${entry.category === 'tasks' && entry.item.level ? `<span class="trash-tag">L${escapeHTML(String(entry.item.level))}</span>` : ''}
           </div>
@@ -2430,7 +2719,7 @@
       : [...ALL_FACES];
     const cats = exportCatChecks
       ? Array.from(exportCatChecks.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
-      : ['tasks', 'stand', 'boundary', 'insights'];
+      : ['tasks', 'stand', 'boundary', 'insights', 'gaps'];
     const startVal = exportDateStart ? exportDateStart.value : '';
     const endVal = exportDateEnd ? exportDateEnd.value : '';
 
@@ -2499,6 +2788,38 @@
       }
     }
 
+    if (filter.cats.includes('gaps')) {
+      const gapSections = [];
+      let gapTotal = 0;
+      for (const slotKey of GAP_SLOTS) {
+        const rawList = Array.isArray(gapNotesBySlot[slotKey]) ? gapNotesBySlot[slotKey] : [];
+        const matched = rawList.filter((item) => {
+          const ts = getItemTimestampMs(item);
+          if (!ts) return !filter.startMs && !Number.isFinite(filter.endMs);
+          return ts >= filter.startMs && ts <= filter.endMs;
+        });
+        if (!matched.length) continue;
+        gapTotal += matched.length;
+        for (const item of matched) {
+          flatEntries.push({ faceId: slotKey, category: 'gaps', item });
+          totalReflections += 1;
+        }
+        gapSections.push({
+          category: 'gaps',
+          title: getGapSlotMeta(slotKey).title,
+          items: matched,
+        });
+      }
+      if (gapSections.length) {
+        chapters.push({
+          faceId: 'gaps',
+          face: { name: '间隙 · Buddha · Yeshua · 道' },
+          count: gapTotal,
+          sections: gapSections,
+        });
+      }
+    }
+
     return {
       filter,
       chapters,
@@ -2522,7 +2843,7 @@
   function buildReportHTML(exportData) {
     const { filter, chapters, stats } = exportData;
     const nowStr = formatFullDateTime(Date.now());
-    const cnNums = ['一', '二', '三', '四', '五'];
+    const cnNums = ['一', '二', '三', '四', '五', '六'];
 
     const chaptersHTML = chapters.map((ch, idx) => {
       const numLabel = cnNums[idx] || String(idx + 1);
@@ -2945,11 +3266,19 @@
     return out;
   }
 
-  function collectionFingerprint(col) {
+  function mergeGapCollections(localCol, remoteCol, mergedDeleted) {
     const out = {};
-    for (const face of ALL_FACES) {
-      const list = Array.isArray(col && col[face]) ? col[face] : [];
-      out[face] = list.map((it) => `${it.id}:${getItemVersionTs(it)}:${String(it.text || '').length}:${it.done ? 1 : 0}`);
+    for (const slot of GAP_SLOTS) {
+      out[slot] = mergeItemLists(localCol && localCol[slot], remoteCol && remoteCol[slot], mergedDeleted);
+    }
+    return out;
+  }
+
+  function collectionFingerprint(col, keys = ALL_FACES) {
+    const out = {};
+    for (const key of keys) {
+      const list = Array.isArray(col && col[key]) ? col[key] : [];
+      out[key] = list.map((it) => `${it.id}:${getItemVersionTs(it)}:${String(it.text || '').length}:${it.done ? 1 : 0}`);
     }
     return JSON.stringify(out);
   }
@@ -3000,6 +3329,7 @@
       insightsByFace,
       boundaryNotesByFace,
       standNotesByFace,
+      gapNotesBySlot,
       deletedIds,
       trashItems,
       purgedTrashIds,
@@ -3047,6 +3377,10 @@
     for (const id of ALL_FACES) {
       if (Array.isArray(sNotes[id]) && sNotes[id].length > 0) return false;
     }
+    const gNotes = snap.gapNotesBySlot || {};
+    for (const slot of GAP_SLOTS) {
+      if (Array.isArray(gNotes[slot]) && gNotes[slot].length > 0) return false;
+    }
     const overrides = (snap.accumStore && snap.accumStore.manualOverride) || {};
     for (const id of ALL_FACES) {
       if (overrides[id]) return false;
@@ -3063,6 +3397,7 @@
       insightsByFace,
       boundaryNotesByFace,
       standNotesByFace,
+      gapNotesBySlot,
       accumStore,
     });
   }
@@ -3081,6 +3416,7 @@
     const mergedInsights = mergeFaceCollections(insightsByFace, remote.insightsByFace, mergedDeleted);
     const mergedBoundary = mergeFaceCollections(boundaryNotesByFace, remote.boundaryNotesByFace, mergedDeleted);
     const mergedStand = mergeFaceCollections(standNotesByFace, remote.standNotesByFace, mergedDeleted);
+    const mergedGaps = mergeGapCollections(gapNotesBySlot, remote.gapNotesBySlot, mergedDeleted);
     const mergedTrash = mergeTrashLists(trashItems, remote.trashItems, mergedPurgedTrash);
 
     const trashFp = (arr) => JSON.stringify((Array.isArray(arr) ? arr : []).map((e) => e && e.trashKey));
@@ -3090,6 +3426,7 @@
       collectionFingerprint(mergedInsights) !== collectionFingerprint(insightsByFace) ||
       collectionFingerprint(mergedBoundary) !== collectionFingerprint(boundaryNotesByFace) ||
       collectionFingerprint(mergedStand) !== collectionFingerprint(standNotesByFace) ||
+      collectionFingerprint(mergedGaps, GAP_SLOTS) !== collectionFingerprint(gapNotesBySlot, GAP_SLOTS) ||
       trashFp(mergedTrash) !== trashFp(trashItems) ||
       JSON.stringify(mergedDeleted) !== JSON.stringify(deletedIds) ||
       JSON.stringify(mergedPurgedTrash) !== JSON.stringify(purgedTrashIds);
@@ -3099,6 +3436,7 @@
       collectionFingerprint(mergedInsights) !== collectionFingerprint(remote.insightsByFace) ||
       collectionFingerprint(mergedBoundary) !== collectionFingerprint(remote.boundaryNotesByFace) ||
       collectionFingerprint(mergedStand) !== collectionFingerprint(remote.standNotesByFace) ||
+      collectionFingerprint(mergedGaps, GAP_SLOTS) !== collectionFingerprint(remote.gapNotesBySlot, GAP_SLOTS) ||
       trashFp(mergedTrash) !== trashFp(remote.trashItems);
 
     deletedIds = mergedDeleted;
@@ -3107,6 +3445,7 @@
     insightsByFace = mergedInsights;
     boundaryNotesByFace = mergedBoundary;
     standNotesByFace = mergedStand;
+    gapNotesBySlot = mergedGaps;
     trashItems = mergedTrash;
 
     if (localContentChanged) {
@@ -3117,6 +3456,7 @@
       saveJSON(STORAGE_KEYS.INSIGHTS, insightsByFace);
       saveJSON(STORAGE_KEYS.BOUNDARY_NOTES, boundaryNotesByFace);
       saveJSON(STORAGE_KEYS.STAND_NOTES, standNotesByFace);
+      saveJSON(STORAGE_KEYS.GAP_NOTES, gapNotesBySlot);
       recordLocalBackupSnapshot();
       updateTrashBadges();
       if (archiveModal && !archiveModal.classList.contains('hidden')) {
@@ -3203,7 +3543,9 @@
     if (localContentChanged || isRemoteNewer) {
       const isEditingTask = !!(publishedList && publishedList.querySelector('.inline-edit-box'));
       const isEditingDawn = !!(dawnHistoryList && dawnHistoryList.querySelector('.inline-edit-box'));
+      const isEditingGap = !!(gapHistoryList && gapHistoryList.querySelector('.inline-edit-box'));
       if (!dawnResultView.classList.contains('hidden') && !isEditingDawn) renderDawnInsights();
+      if (gapModal && !gapModal.classList.contains('hidden') && !isEditingGap) renderGapHistory();
       if (!isEditingTask) renderPublishedTasks();
       renderTrinitySection();
       renderMenuDots();
@@ -3477,7 +3819,7 @@
     scroller.classList.add('is-keyboard-editing');
 
     const anchor =
-      el.closest('.published-card, .dawn-history-card, .inline-edit-box, .task-compose-form, .dawn-insight-form, .lotus-field') ||
+      el.closest('.published-card, .dawn-history-card, .gap-card, .inline-edit-box, .task-compose-form, .gap-compose-form, .dawn-insight-form, .lotus-field') ||
       el;
     const scRect = scroller.getBoundingClientRect();
     const anRect = anchor.getBoundingClientRect();

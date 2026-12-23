@@ -13,7 +13,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=56" />
+  <link rel="stylesheet" href="style.css?v=57" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -487,6 +487,69 @@
         </div>
       </div>
 
+      <!-- ================= GAP REFLECTION MODAL (间隙 · 思考 / 决策 / 行动) ================= -->
+      <div id="gap-modal" class="sheet hidden" aria-hidden="true">
+        <div class="sheet-backdrop" data-close="gap-modal"></div>
+        <div class="sheet-panel gap-sheet-panel">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <div>
+              <h2 id="gap-modal-title">间隙 · 反思与校准</h2>
+              <p id="gap-modal-sub" class="sheet-sub">在步骤之间，你要把这种弥散的力量转化成通向解脱的创造性的方向。创造性的方向有三个——</p>
+            </div>
+            <button class="icon-close" data-close="gap-modal" aria-label="关闭">✕</button>
+          </div>
+
+          <form id="gap-compose-form" class="gap-compose-form">
+            <div class="task-structured-card">
+              <div class="task-step-field">
+                <label class="task-step-label" for="gap-input-think">思考的方向 · Buddha</label>
+                <textarea
+                  id="gap-input-think"
+                  rows="2"
+                  autocomplete="on"
+                  autocorrect="on"
+                  spellcheck="true"
+                  placeholder="醒来、彻底看清"
+                ></textarea>
+              </div>
+              <div class="task-step-field">
+                <label class="task-step-label" for="gap-input-decide">决策的方向 · Yeshua</label>
+                <textarea
+                  id="gap-input-decide"
+                  rows="2"
+                  autocomplete="on"
+                  autocorrect="on"
+                  spellcheck="true"
+                  placeholder="变得宽广、开阔、不再受挤压"
+                ></textarea>
+              </div>
+              <div class="task-step-field is-choice">
+                <label class="task-step-label" for="gap-input-action">行动的方向 · 道</label>
+                <textarea
+                  id="gap-input-action"
+                  rows="2"
+                  autocomplete="on"
+                  autocorrect="on"
+                  spellcheck="true"
+                  placeholder="把内外通路一点点打通，让气顺畅流通"
+                ></textarea>
+              </div>
+            </div>
+            <div class="task-compose-actions">
+              <span class="selected-level-hint" id="gap-slot-hint">当前间隙</span>
+              <button type="submit" class="publish-btn">记录间隙</button>
+            </div>
+          </form>
+
+          <div class="published-header">
+            <span>历次间隙记录</span>
+            <span class="published-count" id="gap-history-count">0 条</span>
+          </div>
+          <ul id="gap-history-list" class="gap-history-list"></ul>
+        </div>
+      </div>
+
       <!-- ================= ARCHIVE EXPORT & 7-DAY TRASH MODAL ================= -->
       <div id="archive-modal" class="sheet hidden" aria-hidden="true">
         <div class="sheet-backdrop" data-close="archive-modal"></div>
@@ -532,6 +595,7 @@
                 <label class="export-check-chip"><input type="checkbox" value="stand" checked /><span>站位心法（观信化恒）</span></label>
                 <label class="export-check-chip"><input type="checkbox" value="boundary" checked /><span>边界模型（真美善酣）</span></label>
                 <label class="export-check-chip"><input type="checkbox" value="insights" checked /><span>所得交代（智勇仁净）</span></label>
+                <label class="export-check-chip"><input type="checkbox" value="gaps" checked /><span>间隙（Buddha · Yeshua · 道）</span></label>
               </div>
             </div>
 
@@ -626,6 +690,6 @@
   <!-- Dedicated Print Root for clean A4 multi-page PDF export on Mac & iPhone -->
   <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
 
-  <script src="app.js?v=56"></script>
+  <script src="app.js?v=57"></script>
 </body>
 </html>
