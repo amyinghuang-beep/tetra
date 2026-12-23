@@ -151,7 +151,14 @@
     return formatMinutesToHHMM(parseMinutes(hhmm) + Math.round(hours * 60));
   }
 
-  // Daily 24h cycle begins at 恒酣 start time (default 20:00)
+  function normalizeCycleDay(rawKey) {
+    const s = String(rawKey || '').trim();
+    const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+    return m ? m[1] : s;
+  }
+
+  // Daily 24h cycle begins at 恒酣 start time (default 20:00); key is pure YYYY-MM-DD so changing
+  // 恒酣 start time mid-day (e.g. 22:00 -> 21:00) NEVER wipes or conflicts with today's progress!
   function getCycleDayKey(now = new Date()) {
     const hanStart = parseMinutes(settings.slots.han.start);
     const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -159,7 +166,7 @@
     if (nowMin < hanStart) {
       d.setDate(d.getDate() - 1);
     }
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}@${settings.slots.han.start}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   function freshAccumStore() {
@@ -172,8 +179,15 @@
   }
 
   let accumStore = loadJSON(STORAGE_KEYS.ACCUM, freshAccumStore());
-  if (accumStore.cycleKey !== getCycleDayKey() || !accumStore.manualOverride || accumStore.minutes.tetra === undefined) {
+  if (
+    normalizeCycleDay(accumStore.cycleKey) !== getCycleDayKey() ||
+    !accumStore.manualOverride ||
+    accumStore.minutes.tetra === undefined
+  ) {
     accumStore = freshAccumStore();
+    saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+  } else if (accumStore.cycleKey !== getCycleDayKey()) {
+    accumStore.cycleKey = getCycleDayKey();
     saveJSON(STORAGE_KEYS.ACCUM, accumStore);
   }
   if (!accumStore.overtimeAllowed) {
@@ -627,8 +641,11 @@
   // ================= TIME & 24H CYCLE LOGIC =================
   function ensureCycleFresh() {
     const key = getCycleDayKey();
-    if (accumStore.cycleKey !== key) {
+    if (normalizeCycleDay(accumStore.cycleKey) !== key) {
       accumStore = freshAccumStore();
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+    } else if (accumStore.cycleKey !== key) {
+      accumStore.cycleKey = key;
       saveJSON(STORAGE_KEYS.ACCUM, accumStore);
     }
   }
@@ -1037,7 +1054,7 @@
     ensureCycleFresh();
     const cycleKey = getCycleDayKey();
     return list
-      .filter((t) => t.done && t.cycleKey === cycleKey && t.segment)
+      .filter((t) => t.done && normalizeCycleDay(t.cycleKey) === cycleKey && t.segment)
       .reduce((max, t) => Math.max(max, Number(t.segment.endMin) || 0), 0);
   }
 
@@ -1434,7 +1451,7 @@
         if (!item.done) {
           ensureCycleFresh();
           const cycleKey = getCycleDayKey();
-          const prevCompleted = list.filter((t) => t !== item && t.done && t.cycleKey === cycleKey && t.segment);
+          const prevCompleted = list.filter((t) => t !== item && t.done && normalizeCycleDay(t.cycleKey) === cycleKey && t.segment);
           const prevEndMin = prevCompleted.reduce((max, t) => Math.max(max, Number(t.segment.endMin) || 0), 0);
           const nowAccumMin = getEffectiveMinutes(currentFaceId);
           item.done = true;
@@ -2443,6 +2460,8 @@
       settings.targetHours = parsedHours;
     }
     markLocalSettingsEdit();
+    accumStore.cycleKey = getCycleDayKey();
+    saveJSON(STORAGE_KEYS.ACCUM, accumStore);
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
     renderMenuDots();
     updateBars();
@@ -3663,11 +3682,14 @@
     if (shouldApplyAccumBlock) {
       if (isRemoteNewer) syncMeta.updatedAt = remoteTs;
       if (remote.accumStore && remote.accumStore.minutes) {
-        if (remote.accumStore.cycleKey && remote.accumStore.cycleKey !== accumStore.cycleKey) {
-          if (remote.accumStore.cycleKey > (accumStore.cycleKey || '')) {
-            accumStore = remote.accumStore;
+        const remoteDay = normalizeCycleDay(remote.accumStore.cycleKey);
+        const localDay = normalizeCycleDay(accumStore.cycleKey);
+        if (remoteDay && localDay && remoteDay !== localDay) {
+          if (remoteDay > localDay) {
+            accumStore = { ...remote.accumStore, cycleKey: getCycleDayKey() };
           }
         } else {
+          accumStore.cycleKey = getCycleDayKey();
           for (const face of ALL_FACES) {
             const rm = Math.max(0, Number(remote.accumStore.minutes[face]) || 0);
             const lm = Math.max(0, Number(accumStore.minutes[face]) || 0);

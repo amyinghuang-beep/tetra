@@ -153,6 +153,12 @@ function mergeOverviews(ovA, ovB, incomingIsNewer) {
   return out;
 }
 
+function normalizeCycleDay(rawKey) {
+  const s = String(rawKey || '').trim();
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : s;
+}
+
 function mergeAccumStore(existing, incoming) {
   const ex = existing && existing.accumStore;
   const inc = incoming && incoming.accumStore;
@@ -161,23 +167,33 @@ function mergeAccumStore(existing, incoming) {
   const isExplicitEdit = Boolean(incoming && incoming.explicitAccumEdit);
 
   if (!ex || !ex.minutes) {
+    const cleanInc = inc
+      ? { ...inc, cycleKey: normalizeCycleDay(inc.cycleKey) }
+      : { cycleKey: '', minutes: {}, manualOverride: {}, overtimeAllowed: {} };
     return {
-      accumStore: inc || { cycleKey: '', minutes: {}, manualOverride: {}, overtimeAllowed: {} },
+      accumStore: cleanInc,
       accumVersion: Math.max(exVer, incVer, isExplicitEdit ? 1 : 0),
       incomingWon: true,
     };
   }
   if (!inc || !inc.minutes) {
-    return { accumStore: ex, accumVersion: exVer, incomingWon: false };
+    return {
+      accumStore: { ...ex, cycleKey: normalizeCycleDay(ex.cycleKey) },
+      accumVersion: exVer,
+      incomingWon: false,
+    };
   }
 
-  const exKey = String(ex.cycleKey || '');
-  const incKey = String(inc.cycleKey || '');
-  if (incKey && exKey && incKey !== exKey) {
-    const pickInc = incKey > exKey;
+  // Compare ONLY calendar cycle day (YYYY-MM-DD), stripping legacy "@HH:MM" suffix so changing
+  // 恒酣 start time (e.g. 22:00 -> 21:00) NEVER causes "@22:00" > "@21:00" to reject drags!
+  const exDay = normalizeCycleDay(ex.cycleKey);
+  const incDay = normalizeCycleDay(inc.cycleKey);
+  if (incDay && exDay && incDay !== exDay && !isExplicitEdit) {
+    const pickInc = incDay > exDay;
+    const chosen = pickInc ? inc : ex;
     return {
-      accumStore: pickInc ? inc : ex,
-      accumVersion: Math.max(exVer, incVer) + (pickInc && isExplicitEdit ? 1 : 0),
+      accumStore: { ...chosen, cycleKey: pickInc ? incDay : exDay },
+      accumVersion: Math.max(exVer, incVer),
       incomingWon: pickInc,
     };
   }
@@ -222,7 +238,7 @@ function mergeAccumStore(existing, incoming) {
 
   return {
     accumStore: {
-      cycleKey: incKey || exKey,
+      cycleKey: (incomingWins ? incDay : exDay) || incDay || exDay,
       minutes,
       manualOverride,
       overtimeAllowed,
