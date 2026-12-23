@@ -1116,23 +1116,63 @@
     choose: '3. 大胆的选择那个更广袤空间的选项',
   };
 
-  function formatStructuredTaskText(fields) {
+  const TASK_STEP_PLACEHOLDERS = {
+    limit: '觉察眼前限制自己的狭小容器……',
+    expand: '看见背后更广袤空间的选项……',
+    choose: '笃定写下并迈向那个更广袤的选择……',
+  };
+
+  const TETRA_STEP_LABELS = {
+    limit: '思考的方向 · Buddha',
+    expand: '决策的方向 · Yeshua',
+    choose: '行动的方向 · 道',
+  };
+
+  const TETRA_STEP_PLACEHOLDERS = {
+    limit: '醒来、彻底看清',
+    expand: '变得宽广、开阔、不再受挤压',
+    choose: '把内外通路一点点打通，让气顺畅流通',
+  };
+
+  const tasksSectionSub = document.getElementById('tasks-section-sub');
+  const taskLabelLimit = document.getElementById('task-label-limit');
+  const taskLabelExpand = document.getElementById('task-label-expand');
+  const taskLabelChoose = document.getElementById('task-label-choose');
+
+  function getTaskStepConfig(faceId) {
+    if (faceId === 'tetra') {
+      return {
+        labels: TETRA_STEP_LABELS,
+        placeholders: TETRA_STEP_PLACEHOLDERS,
+        sub: '在步骤之间，你要把这种弥散的力量转化成通向解脱的创造性的方向。创造性的方向有三个——',
+      };
+    }
+    return {
+      labels: TASK_STEP_LABELS,
+      placeholders: TASK_STEP_PLACEHOLDERS,
+      sub: '选择 3 / 4 / 5 / 7 / 8 层次，聚焦下一个要打开的空间',
+    };
+  }
+
+  function formatStructuredTaskText(fields, faceId = currentFaceId) {
     if (!fields || typeof fields !== 'object') return '';
+    const { labels } = getTaskStepConfig(faceId);
     const parts = [];
-    if (fields.limit && fields.limit.trim()) parts.push(`${TASK_STEP_LABELS.limit}\n${fields.limit.trim()}`);
-    if (fields.expand && fields.expand.trim()) parts.push(`${TASK_STEP_LABELS.expand}\n${fields.expand.trim()}`);
-    if (fields.choose && fields.choose.trim()) parts.push(`${TASK_STEP_LABELS.choose}\n${fields.choose.trim()}`);
+    if (fields.limit && fields.limit.trim()) parts.push(`${labels.limit}\n${fields.limit.trim()}`);
+    if (fields.expand && fields.expand.trim()) parts.push(`${labels.expand}\n${fields.expand.trim()}`);
+    if (fields.choose && fields.choose.trim()) parts.push(`${labels.choose}\n${fields.choose.trim()}`);
     return parts.join('\n\n');
   }
 
-  function buildTaskBodyHTML(item) {
+  function buildTaskBodyHTML(item, faceId = currentFaceId) {
     const f = item && item.fields;
     if (f && (f.limit || f.expand || f.choose)) {
+      const { labels } = getTaskStepConfig(faceId);
       const blocks = [];
       if (f.limit && f.limit.trim()) {
         blocks.push(`
           <div class="published-step-block">
-            <div class="published-step-title">${TASK_STEP_LABELS.limit}</div>
+            <div class="published-step-title">${labels.limit}</div>
             <div class="published-step-text">${escapeHTML(f.limit.trim())}</div>
           </div>
         `);
@@ -1140,7 +1180,7 @@
       if (f.expand && f.expand.trim()) {
         blocks.push(`
           <div class="published-step-block">
-            <div class="published-step-title">${TASK_STEP_LABELS.expand}</div>
+            <div class="published-step-title">${labels.expand}</div>
             <div class="published-step-text">${escapeHTML(f.expand.trim())}</div>
           </div>
         `);
@@ -1148,7 +1188,7 @@
       if (f.choose && f.choose.trim()) {
         blocks.push(`
           <div class="published-step-block is-choice">
-            <div class="published-step-title">${TASK_STEP_LABELS.choose}</div>
+            <div class="published-step-title">${labels.choose}</div>
             <div class="published-step-text">${escapeHTML(f.choose.trim())}</div>
           </div>
         `);
@@ -1161,7 +1201,16 @@
   function renderPublishedTasks() {
     const face = FACES[currentFaceId];
     const list = tasksByFace[currentFaceId] || [];
-    tasksSectionTitle.textContent = `${face.name} · 下一个要进入的空间`;
+    const stepCfg = getTaskStepConfig(currentFaceId);
+    tasksSectionTitle.textContent =
+      currentFaceId === 'tetra' ? '四面体 · 创造性的方向' : `${face.name} · 下一个要进入的空间`;
+    if (tasksSectionSub) tasksSectionSub.textContent = stepCfg.sub;
+    if (taskLabelLimit) taskLabelLimit.textContent = stepCfg.labels.limit;
+    if (taskLabelExpand) taskLabelExpand.textContent = stepCfg.labels.expand;
+    if (taskLabelChoose) taskLabelChoose.textContent = stepCfg.labels.choose;
+    if (taskInputLimit) taskInputLimit.placeholder = stepCfg.placeholders.limit;
+    if (taskInputExpand) taskInputExpand.placeholder = stepCfg.placeholders.expand;
+    if (taskInputChoose) taskInputChoose.placeholder = stepCfg.placeholders.choose;
     publishedCount.textContent = `${list.length} 条`;
 
     publishedList.innerHTML = '';
@@ -1205,16 +1254,16 @@
           </div>
           ${hasStructured ? `
             <div class="task-step-field">
-              <label class="task-step-label">${TASK_STEP_LABELS.limit}</label>
-              <textarea data-field="limit" rows="2" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
+              <label class="task-step-label">${stepCfg.labels.limit}</label>
+              <textarea data-field="limit" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="${stepCfg.placeholders.limit}"></textarea>
             </div>
             <div class="task-step-field">
-              <label class="task-step-label">${TASK_STEP_LABELS.expand}</label>
-              <textarea data-field="expand" rows="2" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
+              <label class="task-step-label">${stepCfg.labels.expand}</label>
+              <textarea data-field="expand" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="${stepCfg.placeholders.expand}"></textarea>
             </div>
             <div class="task-step-field is-choice">
-              <label class="task-step-label">${TASK_STEP_LABELS.choose}</label>
-              <textarea data-field="choose" rows="2" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
+              <label class="task-step-label">${stepCfg.labels.choose}</label>
+              <textarea data-field="choose" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="${stepCfg.placeholders.choose}"></textarea>
             </div>
           ` : `
             <textarea rows="3" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>

@@ -13,7 +13,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=57" />
+  <link rel="stylesheet" href="style.css?v=58" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -149,7 +149,7 @@
           <form id="task-compose-form" class="task-compose-form">
             <div class="task-structured-card">
               <div class="task-step-field">
-                <label class="task-step-label" for="task-input-limit">1. 哪个选择是限制我的小空间</label>
+                <label class="task-step-label" id="task-label-limit" for="task-input-limit">1. 哪个选择是限制我的小空间</label>
                 <textarea
                   id="task-input-limit"
                   rows="2"
@@ -160,7 +160,7 @@
                 ></textarea>
               </div>
               <div class="task-step-field">
-                <label class="task-step-label" for="task-input-expand">2. 走进更广袤的空间的选项是什么</label>
+                <label class="task-step-label" id="task-label-expand" for="task-input-expand">2. 走进更广袤的空间的选项是什么</label>
                 <textarea
                   id="task-input-expand"
                   rows="2"
@@ -171,7 +171,7 @@
                 ></textarea>
               </div>
               <div class="task-step-field is-choice">
-                <label class="task-step-label" for="task-input-choose">3. 大胆的选择那个更广袤空间的选项</label>
+                <label class="task-step-label" id="task-label-choose" for="task-input-choose">3. 大胆的选择那个更广袤空间的选项</label>
                 <textarea
                   id="task-input-choose"
                   rows="2"
@@ -690,6 +690,6 @@
   <!-- Dedicated Print Root for clean A4 multi-page PDF export on Mac & iPhone -->
   <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
 
-  <script src="app.js?v=57"></script>
+  <script src="app.js?v=58"></script>
 </body>
 </html>
