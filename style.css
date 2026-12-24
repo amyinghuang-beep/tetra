@@ -1343,21 +1343,12 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   aspect-ratio: 1 / 1;
 }
 
-@keyframes trinityOrbit {
-  from {
-    transform: rotate(0deg);
+@keyframes chariotGlideFloat {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
   }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes trinityCounterOrbit {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(-360deg);
+  50% {
+    transform: translateY(-7px) scale(1.012);
   }
 }
 
@@ -1376,7 +1367,7 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   position: relative;
   width: 100%;
   height: 100%;
-  animation: trinityOrbit 54s linear infinite;
+  animation: chariotGlideFloat 6.8s ease-in-out infinite;
   will-change: transform;
 }
 
@@ -1435,20 +1426,20 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Exact coordinates matching the 3 natural luminous halo pockets in the reference artwork */
+/* Exact inverted-triangle coordinates matching the sketch: left bird (stand), right bird (boundary), bottom chariot (result) */
 .trinity-node.node-stand {
-  left: 50.08%;
-  top: 23.41%;
+  left: 23.5%;
+  top: 50.5%;
 }
 
 .trinity-node.node-boundary {
-  left: 79.19%;
-  top: 71.38%;
+  left: 76.5%;
+  top: 50.5%;
 }
 
 .trinity-node.node-result {
-  left: 20.81%;
-  top: 71.54%;
+  left: 50%;
+  top: 89.5%;
 }
 
 .trinity-node-upright {
@@ -1458,8 +1449,6 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: trinityCounterOrbit 54s linear infinite;
-  will-change: transform;
 }
 
 .trinity-sacred-halo {
