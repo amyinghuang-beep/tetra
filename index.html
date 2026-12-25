@@ -13,7 +13,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=75" />
+  <link rel="stylesheet" href="style.css?v=76" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -147,12 +147,18 @@
 
           <!-- Composer Box + Bottom-right Publish Button -->
           <form id="task-compose-form" class="task-compose-form">
-            <!-- Regular faces (观真/信美/化善/恒酣): 3 guiding prompts above ONE unified writing box -->
             <div class="task-structured-card" id="task-single-box">
-              <div class="task-prompt-guide" aria-label="空间探索三步提示">
+              <!-- Regular faces prompt guide -->
+              <div class="task-prompt-guide" id="task-prompt-regular" aria-label="空间探索三步提示">
                 <div class="task-prompt-line">1. 哪个选择是限制我的小空间</div>
                 <div class="task-prompt-line">2. 走进更广袤的空间的选项是什么</div>
                 <div class="task-prompt-line is-choice">3. 大胆的选择那个更广袤空间的选项</div>
+              </div>
+              <!-- Tetra sub-view prompt guide -->
+              <div class="task-prompt-guide hidden" id="task-prompt-tetra" aria-label="创造性的三个方向提示">
+                <div class="task-prompt-line">收集证据的方向 · Buddha <span class="task-prompt-desc">— 醒来、彻底看清</span></div>
+                <div class="task-prompt-line">预测模型的方向 · Yeshua <span class="task-prompt-desc">— 变得宽广、开阔、不再受挤压</span></div>
+                <div class="task-prompt-line is-choice">预期结果的方向 · 道 <span class="task-prompt-desc">— 把内外通路一点点打通，让气顺畅流通</span></div>
               </div>
               <textarea
                 id="task-input-single"
@@ -163,43 +169,6 @@
                 spellcheck="true"
                 placeholder="沿着上方提示，写下下一个要进入的空间……"
               ></textarea>
-            </div>
-
-            <!-- Tetra sub-view (四面体): 3 creative directions (Buddha / Yeshua / 道) -->
-            <div class="task-structured-card hidden" id="task-tetra-fields">
-              <div class="task-step-field">
-                <label class="task-step-label" id="task-label-limit" for="task-input-limit">收集证据的方向 · Buddha</label>
-                <textarea
-                  id="task-input-limit"
-                  rows="2"
-                  autocomplete="on"
-                  autocorrect="on"
-                  spellcheck="true"
-                  placeholder="醒来、彻底看清"
-                ></textarea>
-              </div>
-              <div class="task-step-field">
-                <label class="task-step-label" id="task-label-expand" for="task-input-expand">预测模型的方向 · Yeshua</label>
-                <textarea
-                  id="task-input-expand"
-                  rows="2"
-                  autocomplete="on"
-                  autocorrect="on"
-                  spellcheck="true"
-                  placeholder="变得宽广、开阔、不再受挤压"
-                ></textarea>
-              </div>
-              <div class="task-step-field is-choice">
-                <label class="task-step-label" id="task-label-choose" for="task-input-choose">预期结果的方向 · 道</label>
-                <textarea
-                  id="task-input-choose"
-                  rows="2"
-                  autocomplete="on"
-                  autocorrect="on"
-                  spellcheck="true"
-                  placeholder="把内外通路一点点打通，让气顺畅流通"
-                ></textarea>
-              </div>
             </div>
             <div class="task-compose-actions">
               <span class="selected-level-hint" id="selected-level-hint">目标空间层次：3</span>
@@ -552,39 +521,20 @@
 
           <form id="gap-compose-form" class="gap-compose-form">
             <div class="task-structured-card">
-              <div class="task-step-field">
-                <label class="task-step-label" for="gap-input-think">收集证据的方向 · Buddha</label>
-                <textarea
-                  id="gap-input-think"
-                  rows="2"
-                  autocomplete="on"
-                  autocorrect="on"
-                  spellcheck="true"
-                  placeholder="醒来、彻底看清"
-                ></textarea>
+              <div class="task-prompt-guide" aria-label="创造性的三个方向提示">
+                <div class="task-prompt-line">收集证据的方向 · Buddha <span class="task-prompt-desc">— 醒来、彻底看清</span></div>
+                <div class="task-prompt-line">预测模型的方向 · Yeshua <span class="task-prompt-desc">— 变得宽广、开阔、不再受挤压</span></div>
+                <div class="task-prompt-line is-choice">预期结果的方向 · 道 <span class="task-prompt-desc">— 把内外通路一点点打通，让气顺畅流通</span></div>
               </div>
-              <div class="task-step-field">
-                <label class="task-step-label" for="gap-input-decide">预测模型的方向 · Yeshua</label>
-                <textarea
-                  id="gap-input-decide"
-                  rows="2"
-                  autocomplete="on"
-                  autocorrect="on"
-                  spellcheck="true"
-                  placeholder="变得宽广、开阔、不再受挤压"
-                ></textarea>
-              </div>
-              <div class="task-step-field is-choice">
-                <label class="task-step-label" for="gap-input-action">预期结果的方向 · 道</label>
-                <textarea
-                  id="gap-input-action"
-                  rows="2"
-                  autocomplete="on"
-                  autocorrect="on"
-                  spellcheck="true"
-                  placeholder="把内外通路一点点打通，让气顺畅流通"
-                ></textarea>
-              </div>
+              <textarea
+                id="gap-input-single"
+                class="task-single-textarea"
+                rows="4"
+                autocomplete="on"
+                autocorrect="on"
+                spellcheck="true"
+                placeholder="沿着上方三个方向，记录此刻的醒察、选择与通路……"
+              ></textarea>
             </div>
             <div class="task-compose-actions">
               <span class="selected-level-hint" id="gap-slot-hint">当前间隙</span>
@@ -740,6 +690,6 @@
   <!-- Dedicated Print Root for clean A4 multi-page PDF export on Mac & iPhone -->
   <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
 
-  <script src="app.js?v=75"></script>
+  <script src="app.js?v=76"></script>
 </body>
 </html>

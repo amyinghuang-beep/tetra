@@ -1189,26 +1189,28 @@
   const tasksSectionSub = document.getElementById('tasks-section-sub');
   const taskSingleBox = document.getElementById('task-single-box');
   const taskInputSingle = document.getElementById('task-input-single');
-  const taskTetraFields = document.getElementById('task-tetra-fields');
-  const taskLabelLimit = document.getElementById('task-label-limit');
-  const taskLabelExpand = document.getElementById('task-label-expand');
-  const taskLabelChoose = document.getElementById('task-label-choose');
+  const taskPromptRegular = document.getElementById('task-prompt-regular');
+  const taskPromptTetra = document.getElementById('task-prompt-tetra');
 
   function getTaskStepConfig(faceId) {
     if (faceId === 'tetra') {
       return {
-        isSingleMode: false,
+        isSingleMode: true,
+        isTetraPrompt: true,
         isCheckStep3: false,
         labels: TETRA_STEP_LABELS,
         placeholders: TETRA_STEP_PLACEHOLDERS,
+        singlePlaceholder: '沿着上方三个方向，记录此刻的醒察、选择与通路……',
         sub: '在步骤之间，你要把这种弥散的力量转化成通向解脱的创造性的方向。创造性的方向有三个——',
       };
     }
     return {
       isSingleMode: true,
+      isTetraPrompt: false,
       isCheckStep3: true,
       labels: TASK_STEP_LABELS,
       placeholders: TASK_STEP_PLACEHOLDERS,
+      singlePlaceholder: '沿着上方提示，写下下一个要进入的空间……',
       sub: '选择 3 / 4 / 5 / 7 / 8 层次，聚焦下一个要打开的空间',
     };
   }
@@ -1283,14 +1285,9 @@
     tasksSectionTitle.textContent =
       currentFaceId === 'tetra' ? '四面体 · 创造性的方向' : `${face.name} · 下一个要进入的空间`;
     if (tasksSectionSub) tasksSectionSub.textContent = stepCfg.sub;
-    if (taskSingleBox) taskSingleBox.classList.toggle('hidden', !stepCfg.isSingleMode);
-    if (taskTetraFields) taskTetraFields.classList.toggle('hidden', stepCfg.isSingleMode);
-    if (taskLabelLimit) taskLabelLimit.textContent = stepCfg.labels.limit;
-    if (taskLabelExpand) taskLabelExpand.textContent = stepCfg.labels.expand;
-    if (taskLabelChoose) taskLabelChoose.textContent = stepCfg.labels.choose;
-    if (taskInputLimit) taskInputLimit.placeholder = stepCfg.placeholders.limit;
-    if (taskInputExpand) taskInputExpand.placeholder = stepCfg.placeholders.expand;
-    if (taskInputChoose) taskInputChoose.placeholder = stepCfg.placeholders.choose;
+    if (taskPromptRegular) taskPromptRegular.classList.toggle('hidden', !!stepCfg.isTetraPrompt);
+    if (taskPromptTetra) taskPromptTetra.classList.toggle('hidden', !stepCfg.isTetraPrompt);
+    if (taskInputSingle) taskInputSingle.placeholder = stepCfg.singlePlaceholder;
     publishedCount.textContent = `${list.length} 条`;
 
     publishedList.innerHTML = '';
@@ -2173,14 +2170,12 @@
     });
   }
 
-  // ================= GAP REFLECTION MODAL (间隙 · 思考 / 决策 / 行动) =================
+  // ================= GAP REFLECTION MODAL (间隙 · 创造性的三个方向) =================
   const gapModal = document.getElementById('gap-modal');
   const gapModalTitle = document.getElementById('gap-modal-title');
   const gapModalSub = document.getElementById('gap-modal-sub');
   const gapComposeForm = document.getElementById('gap-compose-form');
-  const gapInputThink = document.getElementById('gap-input-think');
-  const gapInputDecide = document.getElementById('gap-input-decide');
-  const gapInputAction = document.getElementById('gap-input-action');
+  const gapInputSingle = document.getElementById('gap-input-single');
   const gapSlotHint = document.getElementById('gap-slot-hint');
   const gapHistoryCount = document.getElementById('gap-history-count');
   const gapHistoryList = document.getElementById('gap-history-list');
@@ -2195,8 +2190,12 @@
     return parts.join('\n');
   }
 
+  function hasStructuredGapFields(item) {
+    return !!(item && item.fields && typeof item.fields === 'object' && (item.fields.think || item.fields.decide || item.fields.action));
+  }
+
   function extractGapFields(item) {
-    if (item && item.fields && typeof item.fields === 'object') {
+    if (hasStructuredGapFields(item)) {
       return {
         think: String(item.fields.think || '').trim(),
         decide: String(item.fields.decide || '').trim(),
@@ -2204,13 +2203,16 @@
       };
     }
     return {
-      think: String((item && item.text) || '').trim(),
+      think: '',
       decide: '',
       action: '',
     };
   }
 
   function buildGapBodyHTML(item) {
+    if (!hasStructuredGapFields(item)) {
+      return `<div class="published-text">${escapeHTML(String((item && item.text) || ''))}</div>`;
+    }
     const f = extractGapFields(item);
     const blocks = [];
     if (f.think) {
@@ -2288,65 +2290,101 @@
       li.querySelector('.gap-edit-btn').addEventListener('click', () => {
         if (li.querySelector('.inline-edit-box')) return;
         const bodyWrap = li.querySelector('.gap-card-body-wrap');
-        const cur = extractGapFields(item);
+        const isStructured = hasStructuredGapFields(item);
         const editBox = document.createElement('div');
         editBox.className = 'inline-edit-box';
-        editBox.innerHTML = `
-          <div class="task-edit-fields">
-            <div class="task-step-field">
-              <label class="task-step-label">收集证据的方向 · Buddha</label>
-              <textarea class="inline-edit-textarea gap-edit-think" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="醒来、彻底看清"></textarea>
+        if (isStructured) {
+          const cur = extractGapFields(item);
+          editBox.innerHTML = `
+            <div class="task-edit-fields">
+              <div class="task-step-field">
+                <label class="task-step-label">收集证据的方向 · Buddha</label>
+                <textarea class="inline-edit-textarea gap-edit-think" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="醒来、彻底看清"></textarea>
+              </div>
+              <div class="task-step-field">
+                <label class="task-step-label">预测模型的方向 · Yeshua</label>
+                <textarea class="inline-edit-textarea gap-edit-decide" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="变得宽广、开阔、不再受挤压"></textarea>
+              </div>
+              <div class="task-step-field is-choice">
+                <label class="task-step-label">预期结果的方向 · 道</label>
+                <textarea class="inline-edit-textarea gap-edit-action" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="把内外通路一点点打通，让气顺畅流通"></textarea>
+              </div>
             </div>
-            <div class="task-step-field">
-              <label class="task-step-label">预测模型的方向 · Yeshua</label>
-              <textarea class="inline-edit-textarea gap-edit-decide" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="变得宽广、开阔、不再受挤压"></textarea>
+            <div class="inline-edit-actions">
+              <button type="button" class="inline-edit-cancel">取消</button>
+              <button type="button" class="inline-edit-save">保存修改</button>
             </div>
-            <div class="task-step-field is-choice">
-              <label class="task-step-label">预期结果的方向 · 道</label>
-              <textarea class="inline-edit-textarea gap-edit-action" rows="2" autocomplete="on" autocorrect="on" spellcheck="true" placeholder="把内外通路一点点打通，让气顺畅流通"></textarea>
+          `;
+          const taThink = editBox.querySelector('.gap-edit-think');
+          const taDecide = editBox.querySelector('.gap-edit-decide');
+          const taAction = editBox.querySelector('.gap-edit-action');
+          taThink.value = cur.think;
+          taDecide.value = cur.decide;
+          taAction.value = cur.action;
+          bodyWrap.style.display = 'none';
+          bodyWrap.insertAdjacentElement('afterend', editBox);
+          taThink.focus();
+          taThink.setSelectionRange(taThink.value.length, taThink.value.length);
+          bringEditableToTop(taThink);
+
+          editBox.querySelector('.inline-edit-save').addEventListener('click', () => {
+            const nextFields = {
+              think: taThink.value.trim(),
+              decide: taDecide.value.trim(),
+              action: taAction.value.trim(),
+            };
+            if (!nextFields.think && !nextFields.decide && !nextFields.action) {
+              showToast('至少填写 Buddha、Yeshua 或 道 中的一项');
+              return;
+            }
+            item.fields = nextFields;
+            item.text = formatGapText(nextFields);
+            item.updatedAt = Date.now();
+            saveJSON(STORAGE_KEYS.GAP_NOTES, gapNotesBySlot);
+            recordLocalBackupSnapshot();
+            clearKeyboardEditingClasses();
+            renderGapHistory();
+            scheduleCloudSync(true);
+            showToast('间隙记录已更新并同步');
+          });
+        } else {
+          editBox.innerHTML = `
+            <textarea class="inline-edit-textarea gap-edit-single" rows="4" autocomplete="on" autocorrect="on" spellcheck="true"></textarea>
+            <div class="inline-edit-actions">
+              <button type="button" class="inline-edit-cancel">取消</button>
+              <button type="button" class="inline-edit-save">保存修改</button>
             </div>
-          </div>
-          <div class="inline-edit-actions">
-            <button type="button" class="inline-edit-cancel">取消</button>
-            <button type="button" class="inline-edit-save">保存修改</button>
-          </div>
-        `;
-        const taThink = editBox.querySelector('.gap-edit-think');
-        const taDecide = editBox.querySelector('.gap-edit-decide');
-        const taAction = editBox.querySelector('.gap-edit-action');
-        taThink.value = cur.think;
-        taDecide.value = cur.decide;
-        taAction.value = cur.action;
-        bodyWrap.style.display = 'none';
-        bodyWrap.insertAdjacentElement('afterend', editBox);
-        taThink.focus();
-        taThink.setSelectionRange(taThink.value.length, taThink.value.length);
-        bringEditableToTop(taThink);
+          `;
+          const taSingle = editBox.querySelector('.gap-edit-single');
+          taSingle.value = String(item.text || '');
+          bodyWrap.style.display = 'none';
+          bodyWrap.insertAdjacentElement('afterend', editBox);
+          taSingle.focus();
+          taSingle.setSelectionRange(taSingle.value.length, taSingle.value.length);
+          bringEditableToTop(taSingle);
+
+          editBox.querySelector('.inline-edit-save').addEventListener('click', () => {
+            const nextText = taSingle.value.trim();
+            if (!nextText) {
+              showToast('请填写间隙内容');
+              return;
+            }
+            item.text = nextText;
+            delete item.fields;
+            item.updatedAt = Date.now();
+            saveJSON(STORAGE_KEYS.GAP_NOTES, gapNotesBySlot);
+            recordLocalBackupSnapshot();
+            clearKeyboardEditingClasses();
+            renderGapHistory();
+            scheduleCloudSync(true);
+            showToast('间隙记录已更新并同步');
+          });
+        }
 
         editBox.querySelector('.inline-edit-cancel').addEventListener('click', () => {
           editBox.remove();
           bodyWrap.style.display = '';
           clearKeyboardEditingClasses();
-        });
-        editBox.querySelector('.inline-edit-save').addEventListener('click', () => {
-          const nextFields = {
-            think: taThink.value.trim(),
-            decide: taDecide.value.trim(),
-            action: taAction.value.trim(),
-          };
-          if (!nextFields.think && !nextFields.decide && !nextFields.action) {
-            showToast('至少填写 Buddha、Yeshua 或 道 中的一项');
-            return;
-          }
-          item.fields = nextFields;
-          item.text = formatGapText(nextFields);
-          item.updatedAt = Date.now();
-          saveJSON(STORAGE_KEYS.GAP_NOTES, gapNotesBySlot);
-          recordLocalBackupSnapshot();
-          clearKeyboardEditingClasses();
-          renderGapHistory();
-          scheduleCloudSync(true);
-          showToast('间隙记录已更新并同步');
         });
       });
 
@@ -2362,13 +2400,10 @@
   if (gapComposeForm) {
     gapComposeForm.addEventListener('submit', (e) => {
       e.preventDefault();
-      const fields = {
-        think: gapInputThink ? gapInputThink.value.trim() : '',
-        decide: gapInputDecide ? gapInputDecide.value.trim() : '',
-        action: gapInputAction ? gapInputAction.value.trim() : '',
-      };
-      if (!fields.think && !fields.decide && !fields.action) {
-        showToast('请至少写下 Buddha、Yeshua 或 道 中的一项');
+      const text = gapInputSingle ? gapInputSingle.value.trim() : '';
+      if (!text) {
+        showToast('请先写下此刻的间隙记录');
+        if (gapInputSingle) gapInputSingle.focus();
         return;
       }
       const nowMs = Date.now();
@@ -2381,15 +2416,12 @@
         updatedAt: nowMs,
         gapSlot: activeGapSlot,
         gapLabel: meta.shortLabel,
-        fields,
-        text: formatGapText(fields),
+        text,
         dateStr: formatFullDateTime(nowMs),
       });
       saveJSON(STORAGE_KEYS.GAP_NOTES, gapNotesBySlot);
       recordLocalBackupSnapshot();
-      if (gapInputThink) gapInputThink.value = '';
-      if (gapInputDecide) gapInputDecide.value = '';
-      if (gapInputAction) gapInputAction.value = '';
+      if (gapInputSingle) gapInputSingle.value = '';
       renderGapHistory();
       renderMenuDots();
       updateExportMatchSummary();
@@ -4303,9 +4335,9 @@
     faceCam.yaw += faceCam.vx;
     faceCam.pitch = clamp(faceCam.pitch + faceCam.vy, -0.34, 0.44);
 
-    // Distant floating character drifts slightly with view rotation, then lags back to center
-    farFloat.lagX = clamp(farFloat.lagX + dx * 0.68, -76, 76);
-    farFloat.lagY = clamp(farFloat.lagY + dy * 0.36, -38, 38);
+    // Distant floating character drifts very gently near center, staying tightly anchored to the meridian
+    farFloat.lagX = clamp(farFloat.lagX + dx * 0.24, -20, 20);
+    farFloat.lagY = clamp(farFloat.lagY + dy * 0.14, -10, 10);
   });
 
   function releaseFacePointer(e) {
@@ -4483,22 +4515,22 @@
       faceCam.vy *= 0.9;
     }
 
-    // Update distant floating character (真/美/善/酣/四) with dreamy spring lag back to center
-    const floatDecay = facePtr.down ? 0.972 : 0.952;
+    // Update distant floating character (真/美/善/酣/四) with tight, subtle center-anchored parallax
+    const floatDecay = facePtr.down ? 0.94 : 0.91;
     farFloat.lagX *= floatDecay;
     farFloat.lagY *= floatDecay;
     const targetFloatX = farFloat.lagX;
-    const targetFloatY = farFloat.lagY + (faceCam.pitch - 0.04) * 38;
-    farFloat.vx = (farFloat.vx + (targetFloatX - farFloat.x) * 0.036) * 0.86;
-    farFloat.vy = (farFloat.vy + (targetFloatY - farFloat.y) * 0.036) * 0.86;
+    const targetFloatY = farFloat.lagY + (faceCam.pitch - 0.04) * 14;
+    farFloat.vx = (farFloat.vx + (targetFloatX - farFloat.x) * 0.068) * 0.84;
+    farFloat.vy = (farFloat.vy + (targetFloatY - farFloat.y) * 0.068) * 0.84;
     farFloat.x += farFloat.vx;
     farFloat.y += farFloat.vy;
 
-    const hoverX = Math.sin(nowSec * 0.75) * 2.2;
-    const hoverY = Math.sin(nowSec * 1.18) * 5.2;
-    const tiltZ = clamp(farFloat.vx * 0.35, -3.2, 3.2);
-    const tiltY = clamp(-farFloat.x * 0.22 - farFloat.vx * 1.1, -18, 18);
-    const tiltX = clamp(6 + (faceCam.pitch - 0.04) * 22 + farFloat.vy * 0.8, -10, 18);
+    const hoverX = Math.sin(nowSec * 0.75) * 1.4;
+    const hoverY = Math.sin(nowSec * 1.18) * 3.2;
+    const tiltZ = clamp(farFloat.vx * 0.22, -2.0, 2.0);
+    const tiltY = clamp(-farFloat.x * 0.18 - farFloat.vx * 0.7, -10, 10);
+    const tiltX = clamp(5 + (faceCam.pitch - 0.04) * 14 + farFloat.vy * 0.5, -8, 12);
     farChar.style.transform = `translate3d(${(farFloat.x + hoverX).toFixed(2)}px, ${(farFloat.y + hoverY).toFixed(2)}px, 0) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) rotateZ(${tiltZ.toFixed(2)}deg)`;
 
     // Clean, crisp subtle depth shadow that shifts softly with 3D perspective angle (no thick extrusion or halo)

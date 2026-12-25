@@ -3091,6 +3091,11 @@ input[type="number"] {
   color: #2f5b48;
 }
 
+.task-prompt-desc {
+  font-weight: 400;
+  opacity: 0.72;
+}
+
 .task-single-textarea {
   width: 100%;
   min-height: 104px;
