@@ -1138,6 +1138,52 @@
     });
   }
 
+  // 3-month training cycle calendar anchored at 12.1 = Day 1:
+  // 3 months × 4 weeks × 7 days = 84 days -> "(month,week,day) HH:MM" e.g. "(1,2,3) 14:20"
+  function formatCycleCoordDate(d) {
+    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '';
+    const y = d.getFullYear();
+    const moIdx = d.getMonth(); // 0..11
+    const da = d.getDate();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+
+    let anchor = null;
+    if (moIdx === 11) {
+      anchor = new Date(y, 11, 1);
+    } else if (moIdx <= 2) {
+      anchor = new Date(y - 1, 11, 1);
+    }
+    if (anchor) {
+      const dayMidnight = new Date(y, moIdx, da);
+      const diffDays = Math.round((dayMidnight.getTime() - anchor.getTime()) / 86400000);
+      if (diffDays >= 0 && diffDays < 84) {
+        const mNum = Math.floor(diffDays / 28) + 1;
+        const wNum = Math.floor((diffDays % 28) / 7) + 1;
+        const dNum = (diffDays % 7) + 1;
+        return `(${mNum},${wNum},${dNum}) ${hh}:${mm}`;
+      }
+    }
+    return `${y}/${String(moIdx + 1).padStart(2, '0')}/${String(da).padStart(2, '0')} ${hh}:${mm}`;
+  }
+
+  function parseRecordDateObj(item) {
+    if (!item || typeof item !== 'object') return null;
+    const idNum = Number(item.id);
+    if (Number.isFinite(idNum) && idNum > 1000000000000) {
+      const d = new Date(idNum);
+      if (!Number.isNaN(d.getTime())) return d;
+    }
+    if (item.dateStr) {
+      const m = String(item.dateStr).match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{1,2}))?/);
+      if (m) {
+        const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] || 0), Number(m[5] || 0));
+        if (!Number.isNaN(d.getTime())) return d;
+      }
+    }
+    return null;
+  }
+
   function formatFullDateTime(ms, fallbackStr = '') {
     const num = Number(ms);
     if (Number.isFinite(num) && num > 1000000000000) {
@@ -1156,6 +1202,8 @@
 
   function getItemDisplayDate(item) {
     if (!item || typeof item !== 'object') return '';
+    const d = parseRecordDateObj(item);
+    if (d) return formatCycleCoordDate(d);
     if (item.dateStr && /^\d{4}\//.test(String(item.dateStr))) return String(item.dateStr);
     const derived = formatFullDateTime(item.id);
     if (derived) return derived;
