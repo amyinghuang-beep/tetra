@@ -1187,15 +1187,17 @@
   };
 
   const tasksSectionSub = document.getElementById('tasks-section-sub');
+  const taskSingleBox = document.getElementById('task-single-box');
+  const taskInputSingle = document.getElementById('task-input-single');
+  const taskTetraFields = document.getElementById('task-tetra-fields');
   const taskLabelLimit = document.getElementById('task-label-limit');
   const taskLabelExpand = document.getElementById('task-label-expand');
   const taskLabelChoose = document.getElementById('task-label-choose');
-  const taskChooseCheckWrap = document.getElementById('task-choose-check-wrap');
-  const taskInputChooseCheck = document.getElementById('task-input-choose-check');
 
   function getTaskStepConfig(faceId) {
     if (faceId === 'tetra') {
       return {
+        isSingleMode: false,
         isCheckStep3: false,
         labels: TETRA_STEP_LABELS,
         placeholders: TETRA_STEP_PLACEHOLDERS,
@@ -1203,6 +1205,7 @@
       };
     }
     return {
+      isSingleMode: true,
       isCheckStep3: true,
       labels: TASK_STEP_LABELS,
       placeholders: TASK_STEP_PLACEHOLDERS,
@@ -1280,21 +1283,14 @@
     tasksSectionTitle.textContent =
       currentFaceId === 'tetra' ? '四面体 · 创造性的方向' : `${face.name} · 下一个要进入的空间`;
     if (tasksSectionSub) tasksSectionSub.textContent = stepCfg.sub;
+    if (taskSingleBox) taskSingleBox.classList.toggle('hidden', !stepCfg.isSingleMode);
+    if (taskTetraFields) taskTetraFields.classList.toggle('hidden', stepCfg.isSingleMode);
     if (taskLabelLimit) taskLabelLimit.textContent = stepCfg.labels.limit;
     if (taskLabelExpand) taskLabelExpand.textContent = stepCfg.labels.expand;
-    if (taskLabelChoose) {
-      taskLabelChoose.textContent = stepCfg.labels.choose;
-      taskLabelChoose.classList.toggle('hidden', stepCfg.isCheckStep3);
-    }
-    if (taskInputChoose) {
-      taskInputChoose.placeholder = stepCfg.placeholders.choose;
-      taskInputChoose.classList.toggle('hidden', stepCfg.isCheckStep3);
-    }
-    if (taskChooseCheckWrap) {
-      taskChooseCheckWrap.classList.toggle('hidden', !stepCfg.isCheckStep3);
-    }
+    if (taskLabelChoose) taskLabelChoose.textContent = stepCfg.labels.choose;
     if (taskInputLimit) taskInputLimit.placeholder = stepCfg.placeholders.limit;
     if (taskInputExpand) taskInputExpand.placeholder = stepCfg.placeholders.expand;
+    if (taskInputChoose) taskInputChoose.placeholder = stepCfg.placeholders.choose;
     publishedCount.textContent = `${list.length} 条`;
 
     publishedList.innerHTML = '';
@@ -1536,45 +1532,50 @@
   taskComposeForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const stepCfg = getTaskStepConfig(currentFaceId);
-    const fields = stepCfg.isCheckStep3
-      ? {
-          limit: taskInputLimit ? taskInputLimit.value.trim() : '',
-          expand: taskInputExpand ? taskInputExpand.value.trim() : '',
-          choose: '',
-          chooseChecked: !!(taskInputChooseCheck && taskInputChooseCheck.checked),
-        }
-      : {
-          limit: taskInputLimit ? taskInputLimit.value.trim() : '',
-          expand: taskInputExpand ? taskInputExpand.value.trim() : '',
-          choose: taskInputChoose ? taskInputChoose.value.trim() : '',
-        };
-    const text = formatStructuredTaskText(fields, currentFaceId);
-    if (!text) {
-      showToast('请至少填写其中一项内容');
-      if (taskInputLimit) taskInputLimit.focus();
-      return;
+    let fields = null;
+    let text = '';
+    if (stepCfg.isSingleMode) {
+      text = taskInputSingle ? taskInputSingle.value.trim() : '';
+      if (!text) {
+        showToast('请先写下下一个要进入的空间');
+        if (taskInputSingle) taskInputSingle.focus();
+        return;
+      }
+    } else {
+      fields = {
+        limit: taskInputLimit ? taskInputLimit.value.trim() : '',
+        expand: taskInputExpand ? taskInputExpand.value.trim() : '',
+        choose: taskInputChoose ? taskInputChoose.value.trim() : '',
+      };
+      text = formatStructuredTaskText(fields, currentFaceId);
+      if (!text) {
+        showToast('请至少填写其中一项内容');
+        if (taskInputLimit) taskInputLimit.focus();
+        return;
+      }
     }
     const nowMs = Date.now();
     const now = new Date(nowMs);
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const dateStr = formatFullDateTime(nowMs);
     tasksByFace[currentFaceId] = tasksByFace[currentFaceId] || [];
-    tasksByFace[currentFaceId].unshift({
+    const entry = {
       id: nowMs,
       updatedAt: nowMs,
       level: selectedLevel,
-      fields,
       text,
       dateStr,
       time: timeStr,
       done: false,
-    });
+    };
+    if (fields) entry.fields = fields;
+    tasksByFace[currentFaceId].unshift(entry);
     saveJSON(STORAGE_KEYS.TASKS, tasksByFace);
     recordLocalBackupSnapshot();
+    if (taskInputSingle) taskInputSingle.value = '';
     if (taskInputLimit) taskInputLimit.value = '';
     if (taskInputExpand) taskInputExpand.value = '';
     if (taskInputChoose) taskInputChoose.value = '';
-    if (taskInputChooseCheck) taskInputChooseCheck.checked = false;
     renderPublishedTasks();
     scheduleCloudSync(true);
     showToast(`已发布层次 ${selectedLevel} · 自动同步云端`);
@@ -1622,6 +1623,129 @@
       openDawnResultView(hareEl.dataset.mode || 'result');
     });
   });
+
+  const trinityQiCanvas = document.getElementById('trinity-qi-canvas');
+  const trinityQiCtx = trinityQiCanvas ? trinityQiCanvas.getContext('2d') : null;
+  let trinityQiDpr = 0;
+
+  // Real-time 3D spiraling white-jade qi ribbons: 2 broad, sheer, center-axis-to-edge fading swathes
+  // Center axis pixel-matched to the exact brightest rim RGB of the two wing halos: rgb(254, 252, 240) (#fefcf0)
+  const QI_HELIX_STRANDS = [
+    { phase: 0.0,     r0: 8, r1: 48, turns: 1.32, speed: 1.04, w0: 14, w1: 38, peakAlpha: 0.82, yStart: 15 },
+    { phase: Math.PI, r0: 8, r1: 48, turns: 1.32, speed: 1.04, w0: 14, w1: 38, peakAlpha: 0.82, yStart: 15 },
+  ];
+
+  function smoothstep01(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  function renderTrinityQiHelix(nowSec) {
+    if (!trinityQiCanvas || !trinityQiCtx || currentView !== 'face' || currentFaceId === 'tetra') return;
+    // Skip work when Page 3 isn't near the viewport
+    if (faceScrollView.scrollTop < height * 0.85) return;
+
+    const W = 260;
+    const H = 340;
+    const targetDpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (trinityQiDpr !== targetDpr || trinityQiCanvas.width !== W * targetDpr) {
+      trinityQiDpr = targetDpr;
+      trinityQiCanvas.width = W * targetDpr;
+      trinityQiCanvas.height = H * targetDpr;
+    }
+
+    const ctx = trinityQiCtx;
+    ctx.setTransform(targetDpr, 0, 0, targetDpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    const cx = W * 0.5;
+    const steps = 54;
+
+    // Precompute smooth points, normals & half-widths for each ribbon
+    const ribbons = QI_HELIX_STRANDS.map((st) => {
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const y = st.yStart + t * (H - st.yStart - 10);
+        const radius = st.r0 + (st.r1 - st.r0) * Math.pow(t, 1.32);
+        const angle = t * st.turns * Math.PI * 2 - nowSec * st.speed + st.phase;
+        const x = cx + Math.sin(angle) * radius;
+        const z = Math.cos(angle);
+        const hw = 0.5 * (st.w0 + (st.w1 - st.w0) * Math.pow(t, 0.88));
+        pts.push({ t, x, y, z, hw, nx: 1, ny: 0 });
+      }
+      for (let i = 0; i <= steps; i++) {
+        const pPrev = pts[Math.max(0, i - 1)];
+        const pNext = pts[Math.min(steps, i + 1)];
+        const tx = pNext.x - pPrev.x;
+        const ty = pNext.y - pPrev.y;
+        const len = Math.hypot(tx, ty) || 1;
+        pts[i].nx = -ty / len;
+        pts[i].ny = tx / len;
+      }
+      return { st, pts };
+    });
+
+    // Back pass first, front pass second — each quad uses a true perpendicular linear gradient
+    // fading smoothly from the ribbon's center axis (soft ivory-white) out to transparent on both sides!
+    for (let pass = 0; pass < 2; pass++) {
+      const isFrontPass = pass === 1;
+      for (const { st, pts } of ribbons) {
+        for (let i = 1; i <= steps; i++) {
+          const p0 = pts[i - 1];
+          const p1 = pts[i];
+          const midZ = (p0.z + p1.z) * 0.5;
+          const isFront = midZ >= 0;
+          if (isFront !== isFrontPass) continue;
+
+          const midT = (p0.t + p1.t) * 0.5;
+          const depth01 = (midZ + 1) * 0.5;
+          const envIn = smoothstep01(0.0, 0.08, midT);
+          const envOut = 1.0 - smoothstep01(0.48, 1.0, midT);
+          // Delicate, understated luminance matching the soft wing halos (never starkly white)
+          const centerAlpha = st.peakAlpha * envIn * envOut * (0.34 + 0.66 * depth01);
+          if (centerAlpha < 0.008) continue;
+
+          const mx = (p0.x + p1.x) * 0.5;
+          const my = (p0.y + p1.y) * 0.5;
+          const mnx = (p0.nx + p1.nx) * 0.5;
+          const mny = (p0.ny + p1.ny) * 0.5;
+          const mLen = Math.hypot(mnx, mny) || 1;
+          const ux = mnx / mLen;
+          const uy = mny / mLen;
+          const mhw = (p0.hw + p1.hw) * 0.5;
+
+          const grad = ctx.createLinearGradient(
+            mx - ux * mhw,
+            my - uy * mhw,
+            mx + ux * mhw,
+            my + uy * mhw
+          );
+          grad.addColorStop(0.0, 'rgba(254, 252, 240, 0)');
+          grad.addColorStop(0.24, `rgba(254, 252, 240, ${(centerAlpha * 0.28).toFixed(3)})`);
+          grad.addColorStop(0.5, `rgba(254, 252, 240, ${centerAlpha.toFixed(3)})`);
+          grad.addColorStop(0.76, `rgba(254, 252, 240, ${(centerAlpha * 0.28).toFixed(3)})`);
+          grad.addColorStop(1.0, 'rgba(254, 252, 240, 0)');
+
+          // Extend 0.6px along tangent to eliminate hairline seams between adjacent quads without cap buildup
+          const tx = p1.x - p0.x;
+          const ty = p1.y - p0.y;
+          const tLen = Math.hypot(tx, ty) || 1;
+          const ex = (tx / tLen) * 0.6;
+          const ey = (ty / tLen) * 0.6;
+
+          ctx.beginPath();
+          ctx.moveTo(p0.x - p0.nx * p0.hw - ex, p0.y - p0.ny * p0.hw - ey);
+          ctx.lineTo(p0.x + p0.nx * p0.hw - ex, p0.y + p0.ny * p0.hw - ey);
+          ctx.lineTo(p1.x + p1.nx * p1.hw + ex, p1.y + p1.ny * p1.hw + ey);
+          ctx.lineTo(p1.x - p1.nx * p1.hw + ex, p1.y - p1.ny * p1.hw + ey);
+          ctx.closePath();
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
+      }
+    }
+  }
 
   // ================= VIEW SWITCHING & UNFOLD TRANSITION =================
   const enterTransition = {
@@ -5057,6 +5181,7 @@
         });
       } else {
         renderFaceScene(ts * 0.001, unfoldProgress, rushProgress);
+        renderTrinityQiHelix(ts * 0.001);
       }
     } else {
       renderMenuScene(dtSec, ts * 0.001, diveProgress, tetraLightPoint);

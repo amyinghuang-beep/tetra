@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tetrahedron-space-v65';
+const CACHE_NAME = 'tetrahedron-space-v75';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,9 @@ const CORE_ASSETS = [
   './icons/logo.svg',
   './icons/three-hares-jade.png',
   './icons/chariot-birds-jade.png',
+  './icons/bird-wing-left.png',
+  './icons/bird-wing-right.png',
+  './icons/bird-body-tail.png',
 ];
 
 self.addEventListener('install', (event) => {
