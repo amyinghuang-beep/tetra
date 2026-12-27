@@ -1248,8 +1248,8 @@
         isCheckStep3: false,
         labels: TETRA_STEP_LABELS,
         placeholders: TETRA_STEP_PLACEHOLDERS,
-        singlePlaceholder: '沿着上方三个方向，记录此刻的醒察、选择与通路……',
-        sub: '在步骤之间，你要把这种弥散的力量转化成通向解脱的创造性的方向。创造性的方向有三个——',
+        singlePlaceholder: '写下此刻的想法……',
+        sub: '',
       };
     }
     return {
@@ -1258,8 +1258,8 @@
       isCheckStep3: true,
       labels: TASK_STEP_LABELS,
       placeholders: TASK_STEP_PLACEHOLDERS,
-      singlePlaceholder: '沿着上方提示，写下下一个要进入的空间……',
-      sub: '选择 3 / 4 / 5 / 7 / 8 层次，聚焦下一个要打开的空间',
+      singlePlaceholder: '写下下一个要进入的空间……',
+      sub: '',
     };
   }
 
@@ -1331,10 +1331,8 @@
     const list = tasksByFace[currentFaceId] || [];
     const stepCfg = getTaskStepConfig(currentFaceId);
     tasksSectionTitle.textContent =
-      currentFaceId === 'tetra' ? '四面体 · 创造性的方向' : `${face.name} · 下一个要进入的空间`;
-    if (tasksSectionSub) tasksSectionSub.textContent = stepCfg.sub;
-    if (taskPromptRegular) taskPromptRegular.classList.toggle('hidden', !!stepCfg.isTetraPrompt);
-    if (taskPromptTetra) taskPromptTetra.classList.toggle('hidden', !stepCfg.isTetraPrompt);
+      currentFaceId === 'tetra' ? '四面体 · 元规划' : `${face.name} · 下一个要进入的空间`;
+    if (tasksSectionSub) tasksSectionSub.textContent = '';
     if (taskInputSingle) taskInputSingle.placeholder = stepCfg.singlePlaceholder;
     publishedCount.textContent = `${list.length} 条`;
 
@@ -1342,7 +1340,7 @@
     if (list.length === 0) {
       const empty = document.createElement('li');
       empty.className = 'published-card';
-      empty.innerHTML = `<div class="published-body" style="opacity:0.58">尚未写下下一个要进入的空间。选择上方 3 / 4 / 5 / 7 / 8 层次并填写三步内容发布。</div>`;
+      empty.innerHTML = `<div class="published-body" style="opacity:0.58">暂时还没有记录。</div>`;
       publishedList.appendChild(empty);
       return;
     }
@@ -2312,7 +2310,7 @@
     if (list.length === 0) {
       const empty = document.createElement('li');
       empty.className = 'gap-card';
-      empty.innerHTML = `<div class="published-text" style="opacity:0.55; text-align:center; padding:8px 0;">这个间隙还没有记录。写下 Buddha · Yeshua · 道，让每一次迭代都有迹可循。</div>`;
+      empty.innerHTML = `<div class="published-text" style="opacity:0.55; text-align:center; padding:8px 0;">这个间隙还没有记录。</div>`;
       gapHistoryList.appendChild(empty);
       return;
     }

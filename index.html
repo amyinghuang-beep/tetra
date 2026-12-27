@@ -13,7 +13,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png" />
-  <link rel="stylesheet" href="style.css?v=77" />
+  <link rel="stylesheet" href="style.css?v=78" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -133,7 +133,6 @@
         <section class="face-tasks-section" id="face-tasks-section">
           <div class="tasks-header">
             <h2 id="tasks-section-title">观真得智 · 下一个要进入的空间</h2>
-            <p id="tasks-section-sub" class="tasks-sub">选择 3 / 4 / 5 / 7 / 8 层次，聚焦下一个要打开的空间</p>
           </div>
 
           <!-- 5 Circular Level Selector Buttons: 3, 4, 5, 7, 8 -->
@@ -148,18 +147,6 @@
           <!-- Composer Box + Bottom-right Publish Button -->
           <form id="task-compose-form" class="task-compose-form">
             <div class="task-structured-card" id="task-single-box">
-              <!-- Regular faces prompt guide -->
-              <div class="task-prompt-guide" id="task-prompt-regular" aria-label="空间探索三步提示">
-                <div class="task-prompt-line">1. 哪个选择是限制我的小空间</div>
-                <div class="task-prompt-line">2. 走进更广袤的空间的选项是什么</div>
-                <div class="task-prompt-line is-choice">3. 大胆的选择那个更广袤空间的选项</div>
-              </div>
-              <!-- Tetra sub-view prompt guide -->
-              <div class="task-prompt-guide hidden" id="task-prompt-tetra" aria-label="创造性的三个方向提示">
-                <div class="task-prompt-line">收集证据的方向 · Buddha <span class="task-prompt-desc">— 醒来、彻底看清</span></div>
-                <div class="task-prompt-line">预测模型的方向 · Yeshua <span class="task-prompt-desc">— 变得宽广、开阔、不再受挤压</span></div>
-                <div class="task-prompt-line is-choice">预期结果的方向 · 道 <span class="task-prompt-desc">— 把内外通路一点点打通，让气顺畅流通</span></div>
-              </div>
               <textarea
                 id="task-input-single"
                 class="task-single-textarea"
@@ -167,7 +154,7 @@
                 autocomplete="on"
                 autocorrect="on"
                 spellcheck="true"
-                placeholder="沿着上方提示，写下下一个要进入的空间……"
+                placeholder="写下下一个要进入的空间……"
               ></textarea>
             </div>
             <div class="task-compose-actions">
@@ -513,19 +500,13 @@
           <div class="sheet-handle"></div>
           <div class="sheet-header">
             <div>
-              <h2 id="gap-modal-title">间隙 · 反思与校准</h2>
-              <p id="gap-modal-sub" class="sheet-sub">在步骤之间，你要把这种弥散的力量转化成通向解脱的创造性的方向。创造性的方向有三个——</p>
+              <h2 id="gap-modal-title">间隙</h2>
             </div>
             <button class="icon-close" data-close="gap-modal" aria-label="关闭">✕</button>
           </div>
 
           <form id="gap-compose-form" class="gap-compose-form">
             <div class="task-structured-card">
-              <div class="task-prompt-guide" aria-label="创造性的三个方向提示">
-                <div class="task-prompt-line">收集证据的方向 · Buddha <span class="task-prompt-desc">— 醒来、彻底看清</span></div>
-                <div class="task-prompt-line">预测模型的方向 · Yeshua <span class="task-prompt-desc">— 变得宽广、开阔、不再受挤压</span></div>
-                <div class="task-prompt-line is-choice">预期结果的方向 · 道 <span class="task-prompt-desc">— 把内外通路一点点打通，让气顺畅流通</span></div>
-              </div>
               <textarea
                 id="gap-input-single"
                 class="task-single-textarea"
@@ -533,7 +514,7 @@
                 autocomplete="on"
                 autocorrect="on"
                 spellcheck="true"
-                placeholder="沿着上方三个方向，记录此刻的醒察、选择与通路……"
+                placeholder="写下此刻的想法……"
               ></textarea>
             </div>
             <div class="task-compose-actions">
@@ -690,6 +671,6 @@
   <!-- Dedicated Print Root for clean A4 multi-page PDF export on Mac & iPhone -->
   <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
 
-  <script src="app.js?v=77"></script>
+  <script src="app.js?v=78"></script>
 </body>
 </html>
