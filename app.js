@@ -172,6 +172,7 @@
   function freshAccumStore() {
     return {
       cycleKey: getCycleDayKey(),
+      overrideSchema: 2,
       minutes: { zhen: 0, mei: 0, shan: 0, han: 0, tetra: 0 },
       manualOverride: { zhen: false, mei: false, shan: false, han: false, tetra: false },
       overtimeAllowed: { zhen: false, mei: false, shan: false, han: false, tetra: false },
@@ -186,9 +187,21 @@
   ) {
     accumStore = freshAccumStore();
     saveJSON(STORAGE_KEYS.ACCUM, accumStore);
-  } else if (accumStore.cycleKey !== getCycleDayKey()) {
-    accumStore.cycleKey = getCycleDayKey();
-    saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+  } else {
+    let accumMigrated = false;
+    if (accumStore.cycleKey !== getCycleDayKey()) {
+      accumStore.cycleKey = getCycleDayKey();
+      accumMigrated = true;
+    }
+    // One-time migration from pre-v82 polluted manualOverride flags (which locked faces to 0m instead of preset slot start)
+    if (Number(accumStore.overrideSchema) < 2) {
+      accumStore.manualOverride = { zhen: false, mei: false, shan: false, han: false, tetra: false };
+      accumStore.overrideSchema = 2;
+      accumMigrated = true;
+    }
+    if (accumMigrated) {
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+    }
   }
   if (!accumStore.overtimeAllowed) {
     accumStore.overtimeAllowed = { zhen: false, mei: false, shan: false, han: false, tetra: false };
@@ -2620,6 +2633,10 @@
 
   // ================= SETTINGS MODAL (Draggable Order + Auto-Persist) =================
   function persistSettingsFromModal() {
+    const prevSlots = {};
+    for (const id of SCHEDULE_FACES) {
+      prevSlots[id] = { ...(settings.slots[id] || {}) };
+    }
     const rows = Array.from(settingsRows.querySelectorAll('.settings-row'));
     if (rows.length === SCHEDULE_FACES.length) {
       settings.order = rows.map((r) => r.dataset.face);
@@ -2631,8 +2648,23 @@
     if (Number.isFinite(parsedHours) && parsedHours >= 0.5 && parsedHours <= 24) {
       settings.targetHours = parsedHours;
     }
+    let scheduleChanged = false;
+    for (const id of SCHEDULE_FACES) {
+      const prev = prevSlots[id] || {};
+      const next = settings.slots[id] || {};
+      if (prev.start !== next.start || prev.end !== next.end) {
+        scheduleChanged = true;
+        accumStore.manualOverride[id] = false;
+        if (accumStore.overtimeAllowed) accumStore.overtimeAllowed[id] = false;
+        accumStore.minutes[id] = 0;
+      }
+    }
     markLocalSettingsEdit();
     accumStore.cycleKey = getCycleDayKey();
+    accumStore.overrideSchema = 2;
+    if (scheduleChanged) {
+      markLocalAccumEdit();
+    }
     saveJSON(STORAGE_KEYS.ACCUM, accumStore);
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
     checkScheduledStageRollover();
@@ -3519,7 +3551,16 @@
 
   document.getElementById('btn-reset-settings').addEventListener('click', () => {
     settings = defaultSettings();
+    for (const id of SCHEDULE_FACES) {
+      accumStore.manualOverride[id] = false;
+      if (accumStore.overtimeAllowed) accumStore.overtimeAllowed[id] = false;
+      accumStore.minutes[id] = 0;
+    }
+    accumStore.cycleKey = getCycleDayKey();
+    accumStore.overrideSchema = 2;
     markLocalSettingsEdit();
+    markLocalAccumEdit();
+    saveJSON(STORAGE_KEYS.ACCUM, accumStore);
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
     checkScheduledStageRollover();
     renderMenuDots();
@@ -3855,21 +3896,31 @@
     const remoteAccumIsNewer = remoteAccumVer > localAccumVer;
     const shouldApplyAccumBlock = canApplyAccum && !localAccumIsNewer && (remoteAccumIsNewer || isRemoteNewer);
 
+    const remoteNeedsSchemaHeal = !!(remote.accumStore && Number(remote.accumStore.overrideSchema) < 2);
     if (shouldApplyAccumBlock) {
       if (isRemoteNewer) syncMeta.updatedAt = remoteTs;
       if (remote.accumStore && remote.accumStore.minutes) {
+        const remoteHasV2 = Number(remote.accumStore.overrideSchema) >= 2;
         const remoteDay = normalizeCycleDay(remote.accumStore.cycleKey);
         const localDay = normalizeCycleDay(accumStore.cycleKey);
         if (remoteDay && localDay && remoteDay !== localDay) {
           if (remoteDay > localDay) {
-            accumStore = { ...remote.accumStore, cycleKey: getCycleDayKey() };
+            accumStore = {
+              ...remote.accumStore,
+              cycleKey: getCycleDayKey(),
+              overrideSchema: 2,
+              manualOverride: remoteHasV2
+                ? { ...(remote.accumStore.manualOverride || {}) }
+                : { zhen: false, mei: false, shan: false, han: false, tetra: false },
+            };
           }
         } else {
           accumStore.cycleKey = getCycleDayKey();
+          accumStore.overrideSchema = 2;
           for (const face of ALL_FACES) {
             const rm = Math.max(0, Number(remote.accumStore.minutes[face]) || 0);
             const lm = Math.max(0, Number(accumStore.minutes[face]) || 0);
-            const rOv = !!(remote.accumStore.manualOverride && remote.accumStore.manualOverride[face]);
+            const rOv = remoteHasV2 && !!(remote.accumStore.manualOverride && remote.accumStore.manualOverride[face]);
             if (remoteAccumIsNewer) {
               accumStore.minutes[face] = rm;
               accumStore.manualOverride[face] = rOv;
@@ -3921,7 +3972,8 @@
         if (!isPaused && serverNowMs > 0 && Number(sess.serverStartedAtMs) > 0) {
           elapsedMins = clamp((serverNowMs - Number(sess.serverStartedAtMs)) / 60000, 0, 1440);
         }
-        const remoteOv = !!(remote.accumStore && remote.accumStore.manualOverride && remote.accumStore.manualOverride[sess.activeFaceId]);
+        const remoteHasV2 = Number(remote.accumStore && remote.accumStore.overrideSchema) >= 2;
+        const remoteOv = remoteHasV2 && !!(remote.accumStore && remote.accumStore.manualOverride && remote.accumStore.manualOverride[sess.activeFaceId]);
         if (remoteAccumIsNewer) {
           accumStore.minutes[sess.activeFaceId] = baseMins + elapsedMins;
           accumStore.manualOverride[sess.activeFaceId] = remoteOv || isPaused;
@@ -3942,8 +3994,18 @@
       saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
     }
 
+    if (remoteNeedsSchemaHeal) {
+      accumStore.overrideSchema = 2;
+      if (!isPaused) {
+        accumStore.manualOverride = { zhen: false, mei: false, shan: false, han: false, tetra: false };
+      }
+      markLocalAccumEdit();
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+      saveJSON(STORAGE_KEYS.SYNC_META, syncMeta);
+    }
+
     // Re-render UI cleanly without interrupting active inline edits
-    if (localContentChanged || shouldApplyAccumBlock) {
+    if (localContentChanged || shouldApplyAccumBlock || remoteNeedsSchemaHeal) {
       const isEditingTask = !!(publishedList && publishedList.querySelector('.inline-edit-box'));
       const isEditingDawn = !!(dawnHistoryList && dawnHistoryList.querySelector('.inline-edit-box'));
       const isEditingGap = !!(gapHistoryList && gapHistoryList.querySelector('.inline-edit-box'));
@@ -3956,7 +4018,7 @@
       updateBars();
     }
 
-    return { needsPushBack: remoteMissingLocalContent || localAccumIsNewer || localSetVer > remoteSetVer };
+    return { needsPushBack: remoteMissingLocalContent || localAccumIsNewer || localSetVer > remoteSetVer || remoteNeedsSchemaHeal };
   }
 
   async function pushCloudState(explicitUserAction = true, { keepalive = false, forceConcurrent = false } = {}) {
@@ -5226,12 +5288,11 @@
         );
       }
 
-      // Cap at preset goal duration (shows 「已完成」) without setting global isPaused=true,
-      // so the next scheduled stage rolls over automatically on time!
+      // Cap at preset goal duration (shows 「已完成」) without setting global isPaused=true
+      // or polluting manualOverride, so preset schedule & next rollover stay clean!
       if (!overtimeOk && nextMins >= goalMin) {
         const wasBelow = (accumStore.minutes[currentFaceId] || 0) < goalMin - 0.001;
         accumStore.minutes[currentFaceId] = goalMin;
-        accumStore.manualOverride[currentFaceId] = true;
         if (wasBelow) {
           markLocalAccumEdit();
           saveJSON(STORAGE_KEYS.ACCUM, accumStore);

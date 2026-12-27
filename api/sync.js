@@ -204,6 +204,9 @@ function mergeAccumStore(existing, incoming) {
   // - Background heartbeats / non-edit syncs (isExplicitEdit=false) NEVER overwrite a newer accumVersion.
   const incomingWins = isExplicitEdit || (incVer > exVer);
   const existingWins = !incomingWins && exVer > incVer;
+  const exSchema = Number(ex.overrideSchema) || 0;
+  const incSchema = Number(inc.overrideSchema) || 0;
+  const nextSchema = Math.max(exSchema, incSchema);
 
   const minutes = {};
   const manualOverride = {};
@@ -211,8 +214,9 @@ function mergeAccumStore(existing, incoming) {
   for (const face of ALL_FACES) {
     const em = Math.max(0, Number(ex.minutes[face]) || 0);
     const im = Math.max(0, Number(inc.minutes[face]) || 0);
-    const exOv = !!(ex.manualOverride && ex.manualOverride[face]);
-    const incOv = !!(inc.manualOverride && inc.manualOverride[face]);
+    // Ignore polluted manualOverride flags from legacy pre-v82 clients once upgraded to schema >= 2
+    const exOv = (nextSchema >= 2 && exSchema < 2) ? false : !!(ex.manualOverride && ex.manualOverride[face]);
+    const incOv = (nextSchema >= 2 && incSchema < 2) ? false : !!(inc.manualOverride && inc.manualOverride[face]);
     const exOt = !!(ex.overtimeAllowed && ex.overtimeAllowed[face]);
     const incOt = !!(inc.overtimeAllowed && inc.overtimeAllowed[face]);
 
@@ -225,7 +229,7 @@ function mergeAccumStore(existing, incoming) {
       manualOverride[face] = exOv;
       overtimeAllowed[face] = exOt;
     } else {
-      // Same version & not an explicit scrub: allow normal forward timer ticking, never drop manualOverride
+      // Same version & not an explicit scrub: allow normal forward timer ticking, never re-pollute manualOverride
       minutes[face] = Math.max(em, im);
       manualOverride[face] = exOv || incOv;
       overtimeAllowed[face] = exOt || incOt;
@@ -239,6 +243,7 @@ function mergeAccumStore(existing, incoming) {
   return {
     accumStore: {
       cycleKey: (incomingWins ? incDay : exDay) || incDay || exDay,
+      overrideSchema: nextSchema,
       minutes,
       manualOverride,
       overtimeAllowed,
