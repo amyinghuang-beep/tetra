@@ -719,11 +719,10 @@
     const overtimeOk = !!accumStore.overtimeAllowed[faceId];
     const capIfNeeded = (m) => (!overtimeOk && m >= goalMin ? goalMin : Math.max(0, m));
 
-    // Strictly freeze whenever paused, on the Main Menu, manually overridden, or in tetra space — never leak wall-clock seconds
+    // Strictly freeze ONLY when user explicitly paused the active face, manually overridden, or in tetra space
     if (
       faceId === 'tetra' ||
       accumStore.manualOverride[faceId] ||
-      currentView === 'menu' ||
       (isPaused && faceId === currentFaceId)
     ) {
       return capIfNeeded(accumStore.minutes[faceId] || 0);
@@ -985,7 +984,6 @@
     if (Math.abs(newMins - scrub.startMins) > 0.005) {
       if (newMins >= goalMin - 0.001 && !(accumStore.overtimeAllowed && accumStore.overtimeAllowed[currentFaceId])) {
         accumStore.minutes[currentFaceId] = goalMin;
-        isPaused = true;
       }
       timeUndoStack.push({
         faceId: currentFaceId,
@@ -2122,21 +2120,11 @@
     tetraSpaceTransition.active = false;
     clearUnfoldOverlayStyles();
 
-    // Auto-pause active timer whenever stepping back to the Main Tetrahedron Temple
-    const wasRunning = currentView === 'face' && !isPaused;
+    // Never auto-pause when returning to the Main Menu — only explicit user pause freezes the clock
     if (currentView === 'face') {
       ensureCycleFresh();
       accumStore.minutes[currentFaceId] = getEffectiveMinutes(currentFaceId);
-      accumStore.manualOverride[currentFaceId] = true;
-      isPaused = true;
-      if (wasRunning) {
-        markLocalAccumEdit();
-      }
       saveJSON(STORAGE_KEYS.ACCUM, accumStore);
-      syncPauseUI();
-      if (wasRunning) {
-        scheduleCloudSync(true);
-      }
     }
 
     currentView = 'menu';
@@ -2154,9 +2142,6 @@
     menuView.classList.add('active');
     renderMenuDots();
     updateBars();
-    if (wasRunning) {
-      showToast('已退回母界面 · 计时自动暂停');
-    }
   }
 
   function getGapSlotMeta(slotKey) {
@@ -2650,6 +2635,7 @@
     accumStore.cycleKey = getCycleDayKey();
     saveJSON(STORAGE_KEYS.ACCUM, accumStore);
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
+    checkScheduledStageRollover();
     renderMenuDots();
     updateBars();
     scheduleCloudSync(true);
@@ -3535,6 +3521,7 @@
     settings = defaultSettings();
     markLocalSettingsEdit();
     saveJSON(STORAGE_KEYS.SETTINGS, settings);
+    checkScheduledStageRollover();
     renderMenuDots();
     updateBars();
     scheduleCloudSync(true);
@@ -3709,6 +3696,8 @@
       session: {
         activeFaceId: currentFaceId,
         isPaused,
+        scheduledSlotId: detectDefaultFace().faceId,
+        cycleKey: getCycleDayKey(),
         startedAtMs: now,
         baseMinutes: activeMins,
       },
@@ -3916,7 +3905,15 @@
       }
 
       const sess = remote.session;
-      if (sess && FACES[sess.activeFaceId] && !syncMeta.dirty) {
+      const nowScheduled = detectDefaultFace();
+      const todayKey = getCycleDayKey();
+      const sessSlotId = (sess && sess.scheduledSlotId) || (sess && sess.activeFaceId);
+      const sessIsCurrentSlot =
+        !!sess &&
+        (!sess.cycleKey || normalizeCycleDay(sess.cycleKey) === todayKey) &&
+        (!nowScheduled.inScheduledSlot || sessSlotId === nowScheduled.faceId || sess.activeFaceId === 'tetra');
+
+      if (sess && FACES[sess.activeFaceId] && !syncMeta.dirty && sessIsCurrentSlot) {
         isPaused = !!sess.isPaused;
         const baseMins = Number(sess.baseMinutes) || 0;
         // Compute elapsed ONLY from single Vercel server clock (zero device clock skew!)
@@ -3924,12 +3921,15 @@
         if (!isPaused && serverNowMs > 0 && Number(sess.serverStartedAtMs) > 0) {
           elapsedMins = clamp((serverNowMs - Number(sess.serverStartedAtMs)) / 60000, 0, 1440);
         }
+        const remoteOv = !!(remote.accumStore && remote.accumStore.manualOverride && remote.accumStore.manualOverride[sess.activeFaceId]);
         if (remoteAccumIsNewer) {
           accumStore.minutes[sess.activeFaceId] = baseMins + elapsedMins;
-          accumStore.manualOverride[sess.activeFaceId] = true;
+          accumStore.manualOverride[sess.activeFaceId] = remoteOv || isPaused;
         } else if (!accumStore.manualOverride[sess.activeFaceId]) {
           accumStore.minutes[sess.activeFaceId] = Math.max(accumStore.minutes[sess.activeFaceId] || 0, baseMins + elapsedMins);
-          accumStore.manualOverride[sess.activeFaceId] = true;
+          if (remoteOv || isPaused) {
+            accumStore.manualOverride[sess.activeFaceId] = true;
+          }
         }
         saveJSON(STORAGE_KEYS.ACCUM, accumStore);
 
@@ -4134,6 +4134,7 @@
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
+      checkScheduledStageRollover();
       pullCloudState(true);
     } else if (syncMeta.dirty || (syncState.available === true && syncState.hasSyncedOnce)) {
       pushCloudState(syncMeta.dirty, { keepalive: true, forceConcurrent: true });
@@ -5145,8 +5146,12 @@
 
   // ================= MAIN LOOP =================
   function tick(ts) {
+    checkScheduledStageRollover();
+
     const nowMs = Date.now();
-    const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - lastTickTime) / 1000));
+    const rawDtSec = Math.max(0.001, (nowMs - lastTickTime) / 1000);
+    const dtSec = Math.min(0.05, rawDtSec);
+    const clockDtSec = Math.min(1440 * 60, rawDtSec);
     lastTickTime = nowMs;
 
     let diveProgress = 0;
@@ -5205,35 +5210,41 @@
     // Smoothly ease 「四面体」 sub-view zoom
     tetraZoom += (tetraZoomTarget - tetraZoom) * Math.min(1, dtSec * 12);
 
-    if (currentView === 'face') {
-      if (!isPaused && !scrub.active) {
-        ensureCycleFresh();
-        const goalMin = getFaceGoalMinutes(currentFaceId);
-        const overtimeOk = !!(accumStore.overtimeAllowed && accumStore.overtimeAllowed[currentFaceId]);
-        let nextMins;
-        if (currentFaceId === 'tetra' || accumStore.manualOverride[currentFaceId]) {
-          nextMins = (accumStore.minutes[currentFaceId] || 0) + dtSec / 60;
-        } else {
-          nextMins = Math.max(
-            getEffectiveMinutes(currentFaceId),
-            (accumStore.minutes[currentFaceId] || 0) + dtSec / 60
-          );
-        }
+    // Advance active stage smoothly on schedule whether in face view or visiting Main Menu
+    // (ONLY an explicit user pause stops accumulation)
+    if (!isPaused && !scrub.active) {
+      ensureCycleFresh();
+      const goalMin = getFaceGoalMinutes(currentFaceId);
+      const overtimeOk = !!(accumStore.overtimeAllowed && accumStore.overtimeAllowed[currentFaceId]);
+      let nextMins;
+      if (currentFaceId === 'tetra' || accumStore.manualOverride[currentFaceId]) {
+        nextMins = (accumStore.minutes[currentFaceId] || 0) + clockDtSec / 60;
+      } else {
+        nextMins = Math.max(
+          getEffectiveMinutes(currentFaceId),
+          (accumStore.minutes[currentFaceId] || 0) + clockDtSec / 60
+        );
+      }
 
-        // Auto-stop and display 「已完成」 when reaching preset goal duration unless user taps「继续」
-        if (!overtimeOk && nextMins >= goalMin) {
-          accumStore.minutes[currentFaceId] = goalMin;
-          accumStore.manualOverride[currentFaceId] = true;
-          isPaused = true;
+      // Cap at preset goal duration (shows 「已完成」) without setting global isPaused=true,
+      // so the next scheduled stage rolls over automatically on time!
+      if (!overtimeOk && nextMins >= goalMin) {
+        const wasBelow = (accumStore.minutes[currentFaceId] || 0) < goalMin - 0.001;
+        accumStore.minutes[currentFaceId] = goalMin;
+        accumStore.manualOverride[currentFaceId] = true;
+        if (wasBelow) {
           markLocalAccumEdit();
           saveJSON(STORAGE_KEYS.ACCUM, accumStore);
           updateBars();
           scheduleCloudSync(true);
           showToast(`「${FACES[currentFaceId].shortTitle}」已填满预设 ${formatGoalHoursLabel(goalMin)} · 已完成`);
-        } else {
-          accumStore.minutes[currentFaceId] = nextMins;
         }
+      } else {
+        accumStore.minutes[currentFaceId] = nextMins;
       }
+    }
+
+    if (currentView === 'face') {
       if (currentFaceId === 'tetra') {
         renderTetraTemple(faceCtx, dtSec, ts * 0.001, {
           centerYRatio: 0.43,
@@ -5253,8 +5264,62 @@
     requestAnimationFrame(tick);
   }
 
+  const initialDetectedSlot = detectDefaultFace();
+  let lastScheduledFaceId = initialDetectedSlot.inScheduledSlot ? initialDetectedSlot.faceId : null;
+
+  function checkScheduledStageRollover() {
+    ensureCycleFresh();
+    const detected = detectDefaultFace();
+    if (!detected.inScheduledSlot) return false;
+    if (detected.faceId !== lastScheduledFaceId) {
+      const prevFaceId = lastScheduledFaceId;
+      lastScheduledFaceId = detected.faceId;
+      if (prevFaceId && FACES[prevFaceId] && prevFaceId !== detected.faceId) {
+        if (!isPaused) {
+          const prevGoalMin = getFaceGoalMinutes(prevFaceId);
+          const prevOvertime = !!(accumStore.overtimeAllowed && accumStore.overtimeAllowed[prevFaceId]);
+          const elapsedSinceTickMin = Math.min(1440, Math.max(0, (Date.now() - lastTickTime) / 60000));
+          const prevBase = Math.max(getEffectiveMinutes(prevFaceId), (accumStore.minutes[prevFaceId] || 0) + elapsedSinceTickMin);
+          accumStore.minutes[prevFaceId] = !prevOvertime && prevBase >= prevGoalMin ? prevGoalMin : prevBase;
+        } else {
+          accumStore.minutes[prevFaceId] = getEffectiveMinutes(prevFaceId);
+        }
+      }
+      // Even if the user paused the previous stage, arriving at the next stage's start time
+      // automatically transitions to the new stage and runs according to the preset schedule!
+      isPaused = false;
+      lastTickTime = Date.now();
+      accumStore.manualOverride[detected.faceId] = false;
+      markLocalAccumEdit();
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+
+      snappedFaceId = detected.faceId;
+      if (currentView === 'face' && currentFaceId !== 'tetra') {
+        enterFace(detected.faceId, { resetCam: false, announce: false });
+      } else if (currentView === 'menu') {
+        currentFaceId = detected.faceId;
+        manualTargetFace = detected.faceId;
+        renderMenuDots();
+        syncPauseUI();
+        updateBars();
+        scheduleCloudSync(true);
+      } else {
+        // User is currently writing in 「四面体」: don't interrupt their view, just sync & let new stage run on schedule
+        renderMenuDots();
+        syncPauseUI();
+        updateBars();
+        scheduleCloudSync(true);
+      }
+      const slot = settings.slots[detected.faceId];
+      showToast(`已到 ${slot.start} · 自动转入「${FACES[detected.faceId].shortTitle}」`);
+      return true;
+    }
+    return false;
+  }
+
   setInterval(() => {
     tickLotusCountdown();
+    checkScheduledStageRollover();
     if (!scrub.active) updateBars();
   }, 1000);
 
