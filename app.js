@@ -2183,27 +2183,12 @@
 
   function renderMenuDots() {
     menuFaceDots.innerHTML = '';
-    const ordered = getOrderedScheduleFaces();
-    ordered.forEach((id, idx) => {
-      const slotKey = `gap_${idx}`;
-      const gapMeta = getGapSlotMeta(slotKey);
-      const hasNotes = Array.isArray(gapNotesBySlot[slotKey]) && gapNotesBySlot[slotKey].length > 0;
-      const gapBtn = document.createElement('button');
-      gapBtn.type = 'button';
-      gapBtn.className = `menu-gap-btn${hasNotes ? ' has-notes' : ''}`;
-      gapBtn.title = gapMeta.title;
-      gapBtn.setAttribute('aria-label', gapMeta.title);
-      gapBtn.dataset.gapSlot = slotKey;
-      gapBtn.addEventListener('click', () => {
-        openGapModal(slotKey);
-      });
-      menuFaceDots.appendChild(gapBtn);
-
+    for (const id of getOrderedScheduleFaces()) {
       const face = FACES[id];
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `menu-dot-btn ${id === snappedFaceId ? 'active' : ''}`;
-      btn.textContent = face.boundary;
+      btn.textContent = `最${face.boundary}`;
       btn.title = face.name;
       btn.addEventListener('click', () => {
         snappedFaceId = id;
@@ -2213,7 +2198,7 @@
         updateBars();
       });
       menuFaceDots.appendChild(btn);
-    });
+    }
   }
 
   // ================= GAP REFLECTION MODAL (间隙 · 创造性的三个方向) =================
