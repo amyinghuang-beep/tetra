@@ -1346,6 +1346,7 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
 }
 
 .face-trinity-section {
+  position: relative;
   min-height: 100%;
   background: #f6eedb;
   padding: 58px 16px 80px;
@@ -1354,6 +1355,44 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   align-items: center;
   justify-content: center;
   gap: 32px;
+}
+
+.trinity-home-btn {
+  position: absolute;
+  /* Exact same Y position as .bird-shortcut-btn on Page 1 (54px + 46px tetra + 44px gap = 144px) */
+  top: 144px;
+  right: 22px;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1.25px solid rgba(78, 51, 38, 0.24);
+  background: rgba(255, 253, 248, 0.34);
+  color: rgba(78, 51, 38, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 12;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 2px 10px rgba(78, 51, 38, 0.05);
+  transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.trinity-home-btn svg {
+  width: 30px;
+  height: 30px;
+}
+
+.trinity-home-btn:hover {
+  transform: scale(1.06);
+  background: rgba(255, 253, 248, 0.62);
+  border-color: rgba(78, 51, 38, 0.42);
+  color: rgba(78, 51, 38, 0.84);
+}
+
+.trinity-home-btn:active {
+  transform: scale(0.95);
 }
 
 .trinity-header {
@@ -2968,6 +3007,10 @@ input[type="number"] {
   /* Push all top buttons, toasts, titles & sheet headers cleanly below iOS 26's native top status-bar blur (~94px) */
   .face-top-right-actions {
     top: calc(env(safe-area-inset-top, 44px) + 34px);
+  }
+  /* Align Page 3 return button to the exact same height as Page 1's bird button (+90px below tetrahedron) */
+  .trinity-home-btn {
+    top: calc(env(safe-area-inset-top, 44px) + 124px);
   }
   .menu-top-bar {
     top: calc(env(safe-area-inset-top, 44px) + 34px);

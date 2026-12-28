@@ -13,7 +13,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png?v=80" />
-  <link rel="stylesheet" href="style.css?v=83" />
+  <link rel="stylesheet" href="style.css?v=84" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -220,6 +220,39 @@
 
         <!-- Page 3: Sacred Ascending White-Jade Bird (Flapping Wings + Luminous Flight Wake) & Clickable Trinity -->
         <section class="face-trinity-section" id="face-trinity-section">
+          <!-- Top-right shortcut back to Page 1: Curved Earth + Perspective Horizon Triangle -->
+          <button
+            type="button"
+            id="btn-trinity-to-home"
+            class="trinity-home-btn"
+            title="回到首页 · 地平线空间"
+            aria-label="回到第一页地平线空间"
+          >
+            <svg viewBox="0 0 64 64" fill="none">
+              <!-- Subtle perspective ground plane stretching to the distant vanishing point -->
+              <path
+                d="M 12.2 40.2 L 30.8 18.2 Q 32.0 16.8 33.2 18.2 L 51.8 40.2 Q 32.0 32.4 12.2 40.2 Z"
+                fill="currentColor"
+                fill-opacity="0.11"
+              />
+              <!-- Converging perspective lines rising into the distance -->
+              <path
+                d="M 11.4 40.6 L 30.8 18.2 Q 32.0 16.8 33.2 18.2 L 52.6 40.6"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <!-- Curved foreground earth arc -->
+              <path
+                d="M 7.2 42.4 Q 32.0 32.0 56.8 42.4"
+                stroke="currentColor"
+                stroke-width="2.6"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+
           <div class="trinity-header">
             <h2 id="trinity-title">观 · 真 · 智</h2>
           </div>
@@ -670,6 +703,6 @@
   <!-- Dedicated Print Root for clean A4 multi-page PDF export on Mac & iPhone -->
   <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
 
-  <script src="app.js?v=83"></script>
+  <script src="app.js?v=84"></script>
 </body>
 </html>

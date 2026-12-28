@@ -1654,6 +1654,13 @@
     });
   }
 
+  const btnTrinityToHome = document.getElementById('btn-trinity-to-home');
+  if (btnTrinityToHome) {
+    btnTrinityToHome.addEventListener('click', () => {
+      faceScrollView.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+
   function renderTrinitySection() {
     if (!faceTrinitySection || currentFaceId === 'tetra') return;
     const face = FACES[currentFaceId];
