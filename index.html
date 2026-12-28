@@ -13,7 +13,7 @@
   <meta property="og:title" content="四面体 · 元容器" />
   <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
   <meta property="og:image" content="icons/icon-512.png?v=80" />
-  <link rel="stylesheet" href="style.css?v=82" />
+  <link rel="stylesheet" href="style.css?v=83" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -27,18 +27,56 @@
         <section class="face-hero-section" id="face-hero-section">
           <canvas id="face-canvas" class="scene-canvas"></canvas>
 
-          <!-- Top-right: White Tetrahedron Logo (退回四面体神庙主界面) -->
-          <button
-            id="btn-to-menu"
-            class="tetra-logo-btn"
-            title="回到四面体神庙主界面"
-            aria-label="回到四面体神庙主界面"
-          >
-            <svg viewBox="15 16 70 70" fill="none">
-              <path d="M 47.37 29.96 L 61.18 74.84 A 3.40 3.40 0 0 1 57.41 79.20 L 24.98 74.19 A 3.40 3.40 0 0 1 22.42 69.39 L 41.04 29.52 A 3.40 3.40 0 0 1 47.37 29.96 Z" fill="#FFFFFF" />
-              <path d="M 56.22 26.77 L 78.05 43.18 A 3.20 3.20 0 0 1 78.98 47.18 L 68.56 67.86 A 3.20 3.20 0 0 1 62.65 67.36 L 51.24 30.27 A 3.20 3.20 0 0 1 56.22 26.77 Z" fill="#FAF6EF" />
-            </svg>
-          </button>
+          <!-- Top-right action stack: Tetrahedron (主界面) + Ascending Bird (直达第三页) -->
+          <div class="face-top-right-actions">
+            <button
+              id="btn-to-menu"
+              class="tetra-logo-btn"
+              title="回到四面体神庙主界面"
+              aria-label="回到四面体神庙主界面"
+            >
+              <svg viewBox="15 16 70 70" fill="none">
+                <path d="M 47.37 29.96 L 61.18 74.84 A 3.40 3.40 0 0 1 57.41 79.20 L 24.98 74.19 A 3.40 3.40 0 0 1 22.42 69.39 L 41.04 29.52 A 3.40 3.40 0 0 1 47.37 29.96 Z" fill="#FFFFFF" />
+                <path d="M 56.22 26.77 L 78.05 43.18 A 3.20 3.20 0 0 1 78.98 47.18 L 68.56 67.86 A 3.20 3.20 0 0 1 62.65 67.36 L 51.24 30.27 A 3.20 3.20 0 0 1 56.22 26.77 Z" fill="#FAF6EF" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              id="btn-to-trinity"
+              class="bird-shortcut-btn"
+              title="直达第三页 · 展翅飞鸟与三元"
+              aria-label="直达第三页展翅飞鸟界面"
+            >
+              <svg viewBox="0 0 64 64" fill="none">
+                <defs>
+                  <!-- Hair-thin negative-space separation so the wide sleek semi-ellipse wings stay dominant -->
+                  <mask id="bird-wing-cutout">
+                    <rect x="0" y="0" width="64" height="64" fill="white" />
+                    <path
+                      d="M 31.3 13.0 Q 32.0 10.2 32.7 13.0 L 38.8 48.6 Q 39.2 51.0 36.8 51.0 L 27.2 51.0 Q 24.8 51.0 25.2 48.6 Z"
+                      fill="black"
+                      stroke="black"
+                      stroke-width="2.2"
+                      stroke-linejoin="round"
+                    />
+                  </mask>
+                </defs>
+                <!-- Wide, sleek, shallower flat-topped semi-ellipse wings behind the slender triangle -->
+                <path
+                  d="M 4.6 22.2 L 59.4 22.2 Q 61.2 22.2 60.9 23.8 A 29.0 13.8 0 0 1 3.1 23.8 Q 2.8 22.2 4.6 22.2 Z"
+                  fill="#FAF6EF"
+                  fill-opacity="0.88"
+                  mask="url(#bird-wing-cutout)"
+                />
+                <!-- Slender, poised front head + body triangle (~25% of wingspan) -->
+                <path
+                  d="M 31.3 13.0 Q 32.0 10.2 32.7 13.0 L 38.8 48.6 Q 39.2 51.0 36.8 51.0 L 27.2 51.0 Q 24.8 51.0 25.2 48.6 Z"
+                  fill="#FFFFFF"
+                />
+              </svg>
+            </button>
+          </div>
 
           <!-- Clickable Horizon Dawn Glow Hotspot (地平线曙光入口 — 点击如箭缩近，显现智/勇/仁/净) -->
           <button
@@ -632,6 +670,6 @@
   <!-- Dedicated Print Root for clean A4 multi-page PDF export on Mac & iPhone -->
   <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
 
-  <script src="app.js?v=82"></script>
+  <script src="app.js?v=83"></script>
 </body>
 </html>

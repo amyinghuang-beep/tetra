@@ -1646,6 +1646,14 @@
     });
   }
 
+  const btnToTrinity = document.getElementById('btn-to-trinity');
+  if (btnToTrinity && faceTrinitySection) {
+    btnToTrinity.addEventListener('click', () => {
+      if (currentFaceId === 'tetra') return;
+      faceTrinitySection.scrollIntoView({ behavior: 'smooth' });
+    });
+  }
+
   function renderTrinitySection() {
     if (!faceTrinitySection || currentFaceId === 'tetra') return;
     const face = FACES[currentFaceId];
