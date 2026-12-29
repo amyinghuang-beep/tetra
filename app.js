@@ -356,6 +356,13 @@
   let isPaused = false;
   let timeUndoStack = [];
   let lastTickTime = Date.now();
+  let isAppInitialized = false;
+  let lastFarShadowStr = '';
+  let lastHorizonTopStr = '';
+  let rafId = null;
+  let idleTimerId = null;
+  let lastFrameAnimMs = performance.now();
+  let lastSavedAccumSig = '';
 
   const faceCam = {
     yaw: 0,
@@ -645,10 +652,30 @@
   const alarmGoalDesc = document.getElementById('alarm-goal-desc');
   const toastEl = document.getElementById('toast');
 
-  faceScrollView.addEventListener('scroll', () => {
+  function isPage1Visible() {
+    if (currentView !== 'face') return false;
+    if (currentFaceId === 'tetra') return true;
+    return faceScrollView.scrollTop < height * 0.98;
+  }
+
+  function isPage3Visible() {
+    if (currentView !== 'face' || currentFaceId === 'tetra' || !faceTrinitySection) return false;
+    const p3Top = faceTrinitySection.offsetTop;
+    return p3Top > 0 && faceScrollView.scrollTop + height > p3Top - 40;
+  }
+
+  function updateScrollZones() {
     const inBeigeZone = currentView === 'face' && currentFaceId !== 'tetra' && faceScrollView.scrollTop > height * 0.62;
     document.documentElement.classList.toggle('is-scrolled-beige', inBeigeZone);
     document.body.classList.toggle('is-scrolled-beige', inBeigeZone);
+    if (faceTrinitySection) {
+      faceTrinitySection.classList.toggle('is-in-view', isPage3Visible());
+    }
+  }
+
+  faceScrollView.addEventListener('scroll', () => {
+    updateScrollZones();
+    wakeRenderLoop(true);
   }, { passive: true });
 
   // ================= TIME & 24H CYCLE LOGIC =================
@@ -1710,9 +1737,7 @@
   }
 
   function renderTrinityQiHelix(nowSec) {
-    if (!trinityQiCanvas || !trinityQiCtx || currentView !== 'face' || currentFaceId === 'tetra') return;
-    // Skip work when Page 3 isn't near the viewport
-    if (faceScrollView.scrollTop < height * 0.85) return;
+    if (!trinityQiCanvas || !trinityQiCtx || !isPage3Visible()) return;
 
     const W = 260;
     const H = 340;
@@ -1728,7 +1753,7 @@
     ctx.clearRect(0, 0, W, H);
 
     const cx = W * 0.5;
-    const steps = 54;
+    const steps = 28;
 
     // Precompute smooth points, normals & half-widths for each ribbon
     const ribbons = QI_HELIX_STRANDS.map((st) => {
@@ -2014,8 +2039,10 @@
     setTimeout(() => {
       if (!dawnResultView.classList.contains('is-open')) {
         dawnResultView.classList.add('hidden');
+        wakeRenderLoop(true);
       }
     }, 360);
+    wakeRenderLoop(true);
   }
 
   btnHorizonDawn.addEventListener('click', (e) => {
@@ -2024,6 +2051,7 @@
     dawnRushTransition.active = true;
     dawnRushTransition.startMs = performance.now();
     dawnRushTransition.opened = false;
+    wakeRenderLoop(true);
   });
 
   farChar.addEventListener('click', (e) => {
@@ -2074,6 +2102,7 @@
     tetraSpaceTransition.startMs = performance.now();
     tetraSpaceTransition.switched = false;
     menuView.classList.add('is-diving');
+    wakeRenderLoop(true);
   }
 
   function beginUnfoldToFace(faceId) {
@@ -2090,6 +2119,7 @@
     manualTargetFace = null;
     tetraSpinVel = { x: 0, y: 0 };
     menuView.classList.add('is-diving');
+    wakeRenderLoop(true);
   }
 
   function enterFace(faceId, { resetCam = true, announce = false, fromSync = false } = {}) {
@@ -2123,16 +2153,16 @@
     }
 
     faceScrollView.scrollTop = 0;
-    document.documentElement.classList.remove('is-scrolled-beige');
-    document.body.classList.remove('is-scrolled-beige');
     faceScrollView.classList.add('active');
     menuView.classList.remove('active');
     menuView.classList.remove('is-diving');
+    updateScrollZones();
     renderOverview();
     renderPublishedTasks();
     renderTrinitySection();
     syncPauseUI();
     updateBars();
+    wakeRenderLoop(true);
 
     if (!fromSync) {
       scheduleCloudSync(true);
@@ -2164,12 +2194,12 @@
     manualTargetFace = null;
 
     faceScrollView.classList.remove('active');
-    document.documentElement.classList.remove('is-scrolled-beige');
-    document.body.classList.remove('is-scrolled-beige');
     menuView.classList.remove('is-diving');
     menuView.classList.add('active');
+    updateScrollZones();
     renderMenuDots();
     updateBars();
+    wakeRenderLoop(true);
   }
 
   function getGapSlotMeta(slotKey) {
@@ -2209,6 +2239,7 @@
         tetraSpinVel = { x: 0, y: 0 };
         renderMenuDots();
         updateBars();
+        wakeRenderLoop(true);
       });
       menuFaceDots.appendChild(btn);
     }
@@ -4210,11 +4241,19 @@
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
+    const isHidden = document.visibilityState !== 'visible';
+    document.body.classList.toggle('is-page-hidden', isHidden);
+    if (!isHidden) {
+      advanceActiveTimer();
       checkScheduledStageRollover();
+      updateBars();
+      wakeRenderLoop(true);
       pullCloudState(true);
-    } else if (syncMeta.dirty || (syncState.available === true && syncState.hasSyncedOnce)) {
-      pushCloudState(syncMeta.dirty, { keepalive: true, forceConcurrent: true });
+    } else {
+      stopRenderLoop();
+      if (syncMeta.dirty || (syncState.available === true && syncState.hasSyncedOnce)) {
+        pushCloudState(syncMeta.dirty, { keepalive: true, forceConcurrent: true });
+      }
     }
   });
 
@@ -4227,6 +4266,7 @@
   function closeSheet(el) {
     el.classList.add('hidden');
     el.setAttribute('aria-hidden', 'true');
+    wakeRenderLoop(true);
   }
 
   document.getElementById('btn-to-menu').addEventListener('click', enterMenu);
@@ -4282,6 +4322,8 @@
     });
     faceCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     menuCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    updateScrollZones();
+    wakeRenderLoop(true);
   }
 
   const ro = new ResizeObserver(resizeCanvases);
@@ -4394,6 +4436,7 @@
       facePtr.scrollMode = y > height * 0.71;
     }
     faceCanvas.setPointerCapture(e.pointerId);
+    wakeRenderLoop(true);
   });
 
   faceCanvas.addEventListener('pointermove', (e) => {
@@ -4472,11 +4515,13 @@
     e.preventDefault();
     const sensitivity = isPinch ? 0.009 : 0.0022;
     tetraZoomTarget = clamp(tetraZoomTarget * Math.exp(-e.deltaY * sensitivity), 0.52, 2.2);
+    wakeRenderLoop(true);
   }, { passive: false });
 
   faceCanvas.addEventListener('dblclick', () => {
     if (currentFaceId === 'tetra') {
       tetraZoomTarget = 1.0;
+      wakeRenderLoop(true);
     }
   });
 
@@ -4492,6 +4537,7 @@
     menuPtr.movedDist = 0;
     manualTargetFace = null;
     menuCanvas.setPointerCapture(e.pointerId);
+    wakeRenderLoop(true);
   });
 
   menuCanvas.addEventListener('pointermove', (e) => {
@@ -4642,9 +4688,13 @@
     const tiltX = clamp(5 + (faceCam.pitch - 0.04) * 14 + farFloat.vy * 0.5, -8, 12);
     farChar.style.transform = `translate3d(${(farFloat.x + hoverX).toFixed(2)}px, ${(farFloat.y + hoverY).toFixed(2)}px, 0) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) rotateZ(${tiltZ.toFixed(2)}deg)`;
 
-    // Clean, crisp subtle depth shadow that shifts softly with 3D perspective angle (no thick extrusion or halo)
+    // Clean, crisp subtle depth shadow that shifts softly with 3D perspective angle (cached to avoid idle DOM style churn)
     const shX = clamp(-tiltY * 0.22, -4, 4);
-    farChar.style.textShadow = `${shX.toFixed(2)}px 8px 18px rgba(24, 52, 44, 0.24)`;
+    const nextShadow = `${shX.toFixed(1)}px 8px 18px rgba(24, 52, 44, 0.24)`;
+    if (nextShadow !== lastFarShadowStr) {
+      lastFarShadowStr = nextShadow;
+      farChar.style.textShadow = nextShadow;
+    }
 
     // During unfold (0 -> 1): inner tetrahedron face tilts down and opens into the boundless ground
     // During dawn arrow-rush (rushP 0 -> 1): camera shoots straight toward the farthest horizon glow
@@ -4660,8 +4710,12 @@
     // Exact Y coordinate of the farthest vanishing edge of the green perspective grid (extent = 3800)
     const gridFarEdgeY = farY + depthScale / 3800;
 
-    // Position the clickable dawn hotspot right over the pre-dawn horizon glow
-    btnHorizonDawn.style.top = `${gridFarEdgeY.toFixed(1)}px`;
+    // Position the clickable dawn hotspot right over the pre-dawn horizon glow (only write DOM when moved)
+    const nextHorizonTop = `${gridFarEdgeY.toFixed(1)}px`;
+    if (nextHorizonTop !== lastHorizonTopStr) {
+      lastHorizonTopStr = nextHorizonTop;
+      btnHorizonDawn.style.top = nextHorizonTop;
+    }
 
     if (isRushing) {
       const fadeOut = clamp(1 - rushEase * 1.45, 0, 1);
@@ -4702,26 +4756,34 @@
     const rushShift = isRushing ? (rushP * rushP * 1900) % step : 0;
     ctx.lineWidth = 0.95;
 
+    // Batch all grid lines into 2 single stroke calls (major + minor) instead of 82 separate strokes per frame
+    const majorSegs = [];
+    const minorSegs = [];
     for (let v = -extent; v <= extent; v += step) {
-      const isMajor = Math.round(v / step) % 2 === 0;
-      ctx.strokeStyle = isMajor ? 'rgba(255, 255, 255, 0.21)' : 'rgba(255, 255, 255, 0.11)';
-
+      const target = Math.round(v / step) % 2 === 0 ? majorSegs : minorSegs;
       const segX = clipAndProjectPlaneSeg(-extent, v - rushShift, extent, v - rushShift, faceCam.yaw, farY, depthScale);
-      if (segX) {
-        ctx.beginPath();
-        ctx.moveTo(segX[0].x, segX[0].y);
-        ctx.lineTo(segX[1].x, segX[1].y);
-        ctx.stroke();
-      }
-
+      if (segX) target.push(segX);
       const segZ = clipAndProjectPlaneSeg(v, -extent, v, extent, faceCam.yaw, farY, depthScale);
-      if (segZ) {
-        ctx.beginPath();
-        ctx.moveTo(segZ[0].x, segZ[0].y);
-        ctx.lineTo(segZ[1].x, segZ[1].y);
-        ctx.stroke();
-      }
+      if (segZ) target.push(segZ);
     }
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
+    ctx.beginPath();
+    for (let i = 0; i < minorSegs.length; i++) {
+      const s = minorSegs[i];
+      ctx.moveTo(s[0].x, s[0].y);
+      ctx.lineTo(s[1].x, s[1].y);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.21)';
+    ctx.beginPath();
+    for (let i = 0; i < majorSegs.length; i++) {
+      const s = majorSegs[i];
+      ctx.moveTo(s[0].x, s[0].y);
+      ctx.lineTo(s[1].x, s[1].y);
+    }
+    ctx.stroke();
 
     const veilBottom = Math.max(height * 0.22, farY + height * 0.22);
     const depthVeil = ctx.createLinearGradient(0, 0, 0, veilBottom);
@@ -5074,11 +5136,12 @@
         jadeBody.addColorStop(0.76, `rgba(241, 244, 237, ${edgeA})`);
         jadeBody.addColorStop(1, `rgba(229, 235, 227, ${edgeA})`);
 
-        ctx.shadowColor = 'rgba(255, 254, 248, 0.95)';
-        ctx.shadowBlur = 24;
+        // Lightweight pearlescent outer halo stroke (avoids expensive Safari ctx.shadowBlur Gaussian pass per face)
+        ctx.strokeStyle = 'rgba(255, 254, 248, 0.34)';
+        ctx.lineWidth = 4.6;
+        ctx.stroke();
         ctx.fillStyle = jadeBody;
         ctx.fill();
-        ctx.shadowBlur = 0;
 
         // Clip inside rounded jade face for pearlescent nacre & specular gloss layers
         ctx.save();
@@ -5144,9 +5207,11 @@
           ctx.textBaseline = 'middle';
           const isHighlighted = updateSnapped && f.id === snappedFaceId;
           ctx.font = `600 ${isHighlighted ? 34 : 28}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`;
+          // Fast crisp luminous edge without expensive per-frame text shadowBlur
+          ctx.lineWidth = 2.6;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.strokeText(face.boundary, cx, cy);
           ctx.fillStyle = '#4e3326';
-          ctx.shadowColor = 'rgba(255, 255, 255, 0.95)';
-          ctx.shadowBlur = 12;
           ctx.fillText(face.boundary, cx, cy);
           ctx.restore();
         }
@@ -5221,15 +5286,114 @@
     });
   }
 
-  // ================= MAIN LOOP =================
-  function tick(ts) {
-    checkScheduledStageRollover();
+  // ================= LOW-POWER ADAPTIVE MAIN LOOP =================
+  function isBlockingModalOpen() {
+    if (!dawnResultView.classList.contains('hidden')) return true;
+    if (!settingsModal.classList.contains('hidden')) return true;
+    if (archiveModal && !archiveModal.classList.contains('hidden')) return true;
+    if (!releaseModal.classList.contains('hidden')) return true;
+    return false;
+  }
 
+  function hasActiveTransitionOrDrag() {
+    if (dawnRushTransition.active || enterTransition.active || tetraSpaceTransition.active) return true;
+    if (facePtr.down || menuPtr.down) return true;
+    if (Math.abs(faceCam.vx) > 0.00025 || Math.abs(faceCam.vy) > 0.00025) return true;
+    if (Math.abs(farFloat.vx) > 0.04 || Math.abs(farFloat.vy) > 0.04 || Math.abs(farFloat.x) > 0.25 || Math.abs(farFloat.y) > 0.25) return true;
+    if (Math.hypot(tetraSpinVel.x, tetraSpinVel.y) > 0.003 || Math.abs(tetraZoomTarget - tetraZoom) > 0.002 || !!manualTargetFace) return true;
+    return false;
+  }
+
+  function getTargetRenderIntervalMs() {
+    if (document.hidden) return -1;
+    const activeMotion = hasActiveTransitionOrDrag();
+    if (isBlockingModalOpen() && !activeMotion) return -1;
+
+    if (currentView === 'menu' || currentFaceId === 'tetra') {
+      // Smooth 60fps while dragging/transitioning, energy-saving 24fps gentle idle float
+      return activeMotion ? 0 : 42;
+    }
+
+    const p1 = isPage1Visible();
+    const p3 = isPage3Visible();
+    if (!p1 && !p3 && !activeMotion) {
+      // Sitting on Page 2 (Tasks): zero canvas work needed!
+      return -1;
+    }
+    if (activeMotion) return 0;
+    if (p3) return 50; // 20fps silky qi-smoke helix
+    return 100; // 10fps gentle ambient dawn breath on Page 1 (~90% less CPU/GPU on 120Hz screens)
+  }
+
+  function stopRenderLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (idleTimerId !== null) {
+      clearTimeout(idleTimerId);
+      idleTimerId = null;
+    }
+  }
+
+  function wakeRenderLoop(immediate = false) {
+    if (!isAppInitialized || document.hidden) return;
+    if (immediate) {
+      stopRenderLoop();
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
+    if (rafId === null && idleTimerId === null) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function advanceActiveTimer() {
     const nowMs = Date.now();
-    const rawDtSec = Math.max(0.001, (nowMs - lastTickTime) / 1000);
-    const dtSec = Math.min(0.05, rawDtSec);
-    const clockDtSec = Math.min(1440 * 60, rawDtSec);
+    const clockDtSec = Math.min(1440 * 60, Math.max(0, (nowMs - lastTickTime) / 1000));
     lastTickTime = nowMs;
+
+    if (isPaused || scrub.active) return;
+
+    ensureCycleFresh();
+    const goalMin = getFaceGoalMinutes(currentFaceId);
+    const overtimeOk = !!(accumStore.overtimeAllowed && accumStore.overtimeAllowed[currentFaceId]);
+    let nextMins;
+    if (currentFaceId === 'tetra' || accumStore.manualOverride[currentFaceId]) {
+      nextMins = (accumStore.minutes[currentFaceId] || 0) + clockDtSec / 60;
+    } else {
+      nextMins = Math.max(
+        getEffectiveMinutes(currentFaceId),
+        (accumStore.minutes[currentFaceId] || 0) + clockDtSec / 60
+      );
+    }
+
+    // Cap at preset goal duration (shows 「已完成」) without setting global isPaused=true
+    // or polluting manualOverride, so preset schedule & next rollover stay clean!
+    if (!overtimeOk && nextMins >= goalMin) {
+      const wasBelow = (accumStore.minutes[currentFaceId] || 0) < goalMin - 0.001;
+      accumStore.minutes[currentFaceId] = goalMin;
+      if (wasBelow) {
+        markLocalAccumEdit();
+        saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+        updateBars();
+        scheduleCloudSync(true);
+        showToast(`「${FACES[currentFaceId].shortTitle}」已填满预设 ${formatGoalHoursLabel(goalMin)} · 已完成`);
+      }
+    } else {
+      accumStore.minutes[currentFaceId] = nextMins;
+    }
+  }
+
+  function tick(ts) {
+    rafId = null;
+    const targetInterval = getTargetRenderIntervalMs();
+    if (targetInterval < 0) return;
+
+    const nowPerf = typeof ts === 'number' ? ts : performance.now();
+    const dtSec = Math.min(0.08, Math.max(0.001, (nowPerf - lastFrameAnimMs) / 1000));
+    lastFrameAnimMs = nowPerf;
+    const nowSec = nowPerf * 0.001;
 
     let diveProgress = 0;
     let unfoldProgress = 1;
@@ -5237,7 +5401,7 @@
     let tetraLightPoint = null;
 
     if (dawnRushTransition.active) {
-      const rawT = clamp((performance.now() - dawnRushTransition.startMs) / dawnRushTransition.durationMs, 0, 1);
+      const rawT = clamp((nowPerf - dawnRushTransition.startMs) / dawnRushTransition.durationMs, 0, 1);
       rushProgress = rawT;
       if (rawT >= 0.7 && !dawnRushTransition.opened) {
         dawnRushTransition.opened = true;
@@ -5247,7 +5411,7 @@
         dawnRushTransition.active = false;
       }
     } else if (enterTransition.active) {
-      const rawT = clamp((performance.now() - enterTransition.startMs) / enterTransition.durationMs, 0, 1);
+      const rawT = clamp((nowPerf - enterTransition.startMs) / enterTransition.durationMs, 0, 1);
       if (rawT < 0.42) {
         diveProgress = easeInCubic(rawT / 0.42);
       } else {
@@ -5262,7 +5426,7 @@
         clearUnfoldOverlayStyles();
       }
     } else if (tetraSpaceTransition.active) {
-      const rawT = clamp((performance.now() - tetraSpaceTransition.startMs) / tetraSpaceTransition.durationMs, 0, 1);
+      const rawT = clamp((nowPerf - tetraSpaceTransition.startMs) / tetraSpaceTransition.durationMs, 0, 1);
       if (rawT < 0.44) {
         const p = easeOutCubic(rawT / 0.44);
         tetraLightPoint = { x: tetraSpaceTransition.x, y: tetraSpaceTransition.y, phase: 'in', p };
@@ -5287,42 +5451,9 @@
     // Smoothly ease 「四面体」 sub-view zoom
     tetraZoom += (tetraZoomTarget - tetraZoom) * Math.min(1, dtSec * 12);
 
-    // Advance active stage smoothly on schedule whether in face view or visiting Main Menu
-    // (ONLY an explicit user pause stops accumulation)
-    if (!isPaused && !scrub.active) {
-      ensureCycleFresh();
-      const goalMin = getFaceGoalMinutes(currentFaceId);
-      const overtimeOk = !!(accumStore.overtimeAllowed && accumStore.overtimeAllowed[currentFaceId]);
-      let nextMins;
-      if (currentFaceId === 'tetra' || accumStore.manualOverride[currentFaceId]) {
-        nextMins = (accumStore.minutes[currentFaceId] || 0) + clockDtSec / 60;
-      } else {
-        nextMins = Math.max(
-          getEffectiveMinutes(currentFaceId),
-          (accumStore.minutes[currentFaceId] || 0) + clockDtSec / 60
-        );
-      }
-
-      // Cap at preset goal duration (shows 「已完成」) without setting global isPaused=true
-      // or polluting manualOverride, so preset schedule & next rollover stay clean!
-      if (!overtimeOk && nextMins >= goalMin) {
-        const wasBelow = (accumStore.minutes[currentFaceId] || 0) < goalMin - 0.001;
-        accumStore.minutes[currentFaceId] = goalMin;
-        if (wasBelow) {
-          markLocalAccumEdit();
-          saveJSON(STORAGE_KEYS.ACCUM, accumStore);
-          updateBars();
-          scheduleCloudSync(true);
-          showToast(`「${FACES[currentFaceId].shortTitle}」已填满预设 ${formatGoalHoursLabel(goalMin)} · 已完成`);
-        }
-      } else {
-        accumStore.minutes[currentFaceId] = nextMins;
-      }
-    }
-
     if (currentView === 'face') {
       if (currentFaceId === 'tetra') {
-        renderTetraTemple(faceCtx, dtSec, ts * 0.001, {
+        renderTetraTemple(faceCtx, dtSec, nowSec, {
           centerYRatio: 0.43,
           interactiveDown: facePtr.down && !facePtr.scrollMode,
           updateSnapped: false,
@@ -5330,14 +5461,28 @@
           lightPoint: tetraLightPoint,
         });
       } else {
-        renderFaceScene(ts * 0.001, unfoldProgress, rushProgress);
-        renderTrinityQiHelix(ts * 0.001);
+        if (isPage1Visible() || hasActiveTransitionOrDrag()) {
+          renderFaceScene(nowSec, unfoldProgress, rushProgress);
+        }
+        if (isPage3Visible()) {
+          renderTrinityQiHelix(nowSec);
+        }
       }
     } else {
-      renderMenuScene(dtSec, ts * 0.001, diveProgress, tetraLightPoint);
+      renderMenuScene(dtSec, nowSec, diveProgress, tetraLightPoint);
     }
 
-    requestAnimationFrame(tick);
+    const nextInterval = getTargetRenderIntervalMs();
+    if (nextInterval === 0) {
+      rafId = requestAnimationFrame(tick);
+    } else if (nextInterval > 0) {
+      idleTimerId = setTimeout(() => {
+        idleTimerId = null;
+        if (!document.hidden && rafId === null) {
+          rafId = requestAnimationFrame(tick);
+        }
+      }, nextInterval);
+    }
   }
 
   const initialDetectedSlot = detectDefaultFace();
@@ -5396,11 +5541,20 @@
   setInterval(() => {
     tickLotusCountdown();
     checkScheduledStageRollover();
-    if (!scrub.active) updateBars();
+    advanceActiveTimer();
+    if (!document.hidden && !scrub.active) {
+      updateBars();
+    }
   }, 1000);
 
+  // Energy-friendly background sync: skip completely when tab/PWA is hidden; pull every 25s when idle
   setInterval(() => {
-    saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+    if (document.hidden) return;
+    const accumSig = `${accumStore.cycleKey}:${Math.round((accumStore.minutes[currentFaceId] || 0) * 10)}:${isPaused ? 1 : 0}`;
+    if (accumSig !== lastSavedAccumSig) {
+      lastSavedAccumSig = accumSig;
+      saveJSON(STORAGE_KEYS.ACCUM, accumStore);
+    }
     const settingsOpen = !settingsModal.classList.contains('hidden');
     if (syncState.reason === 'local_preview') return;
     if (syncMeta.dirty) {
@@ -5408,7 +5562,7 @@
     } else if (!scrub.active && !isEditingOverview && !settingsOpen) {
       pullCloudState(syncState.available !== true);
     }
-  }, 4500);
+  }, 25000);
 
   // ================= INIT =================
   if ('serviceWorker' in navigator) {
@@ -5416,7 +5570,8 @@
   }
 
   const { faceId: initialFace } = detectDefaultFace();
+  isAppInitialized = true;
   enterFace(initialFace, { resetCam: true, announce: false, fromSync: true });
   pullCloudState(true);
-  requestAnimationFrame(tick);
+  wakeRenderLoop(true);
 })();

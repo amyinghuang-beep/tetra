@@ -1654,6 +1654,22 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   pointer-events: none;
 }
 
+/* Pause off-screen Page 3 animations & hidden-tab CSS loops to minimize Safari energy consumption */
+.face-trinity-section:not(.is-in-view) .flight-breeze,
+.face-trinity-section:not(.is-in-view) .trinity-rotor,
+.face-trinity-section:not(.is-in-view) .bird-wing-left,
+.face-trinity-section:not(.is-in-view) .bird-wing-right,
+.face-trinity-section:not(.is-in-view) .trinity-sacred-halo,
+body.is-page-hidden .flight-breeze,
+body.is-page-hidden .trinity-rotor,
+body.is-page-hidden .bird-wing-left,
+body.is-page-hidden .bird-wing-right,
+body.is-page-hidden .trinity-sacred-halo,
+body.is-page-hidden .scroll-down-cue,
+body.is-page-hidden .task-timeline-live-dot {
+  animation-play-state: paused !important;
+}
+
 .trinity-node-char {
   position: relative;
   z-index: 2;
