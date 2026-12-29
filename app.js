@@ -67,10 +67,10 @@
     han: {
       id: 'han',
       shortTitle: '恒酣',
-      name: '恒酣得净',
+      name: '恒酣得圣',
       stand: '恒',
       boundary: '酣',
-      result: '净',
+      result: '圣',
       defaultStart: '20:00',
       defaultEnd: '06:00',
       palette: UNIFIED_PALETTE,
@@ -1861,7 +1861,7 @@
     switched: false,
   };
 
-  // Arrow-rush zoom to the farthest horizon dawn glow -> reveals 智/勇/仁/净 from blur
+  // Arrow-rush zoom to the farthest horizon dawn glow -> reveals 智/勇/仁/圣 from blur
   const dawnRushTransition = {
     active: false,
     startMs: 0,
@@ -1890,7 +1890,7 @@
     faceScrollView.style.filter = '';
   }
 
-  // ================= SANCTUARY MODAL (智勇仁净 / 真美善酣 / 观信化恒) =================
+  // ================= SANCTUARY MODAL (智勇仁圣 / 真美善酣 / 观信化恒) =================
   let sanctuaryMode = 'result'; // 'result' | 'boundary' | 'stand'
 
   function getSanctuaryConfig(mode, face) {
@@ -2861,6 +2861,7 @@
   const printReportRoot = document.getElementById('print-report-root');
   const btnCloseReport = document.getElementById('btn-close-report');
   const btnCopyReportText = document.getElementById('btn-copy-report-text');
+  const btnExportReportImg = document.getElementById('btn-export-report-img');
   const btnPrintReportPdf = document.getElementById('btn-print-report-pdf');
   const reportPostTrashBanner = document.getElementById('report-post-trash-banner');
   const reportPostTrashText = document.getElementById('report-post-trash-text');
@@ -3193,11 +3194,13 @@
         if (!filter.cats.includes(cat)) continue;
         const meta = CATEGORY_META[cat];
         const rawList = Array.isArray(meta.getStore()[faceId]) ? meta.getStore()[faceId] : [];
-        const matched = rawList.filter((item) => {
-          const ts = getItemTimestampMs(item);
-          if (!ts) return !filter.startMs && !Number.isFinite(filter.endMs);
-          return ts >= filter.startMs && ts <= filter.endMs;
-        });
+        const matched = rawList
+          .filter((item) => {
+            const ts = getItemTimestampMs(item);
+            if (!ts) return !filter.startMs && !Number.isFinite(filter.endMs);
+            return ts >= filter.startMs && ts <= filter.endMs;
+          })
+          .sort((a, b) => (getItemTimestampMs(a) || 0) - (getItemTimestampMs(b) || 0));
         if (!matched.length) continue;
 
         chapterCount += matched.length;
@@ -3227,11 +3230,13 @@
       let gapTotal = 0;
       for (const slotKey of GAP_SLOTS) {
         const rawList = Array.isArray(gapNotesBySlot[slotKey]) ? gapNotesBySlot[slotKey] : [];
-        const matched = rawList.filter((item) => {
-          const ts = getItemTimestampMs(item);
-          if (!ts) return !filter.startMs && !Number.isFinite(filter.endMs);
-          return ts >= filter.startMs && ts <= filter.endMs;
-        });
+        const matched = rawList
+          .filter((item) => {
+            const ts = getItemTimestampMs(item);
+            if (!ts) return !filter.startMs && !Number.isFinite(filter.endMs);
+            return ts >= filter.startMs && ts <= filter.endMs;
+          })
+          .sort((a, b) => (getItemTimestampMs(a) || 0) - (getItemTimestampMs(b) || 0));
         if (!matched.length) continue;
         gapTotal += matched.length;
         for (const item of matched) {
@@ -3343,7 +3348,7 @@
             </div>
             <div>
               <div class="rpt-title">四面体 · 阶段探索汇报</div>
-              <div class="rpt-subtitle">观真得智 · 信美得勇 · 化善得仁 · 恒酣得净</div>
+              <div class="rpt-subtitle">观真得智 · 信美得勇 · 化善得仁 · 恒酣得圣</div>
             </div>
           </div>
         </div>
@@ -3523,14 +3528,563 @@
     });
   }
 
-  if (btnPrintReportPdf) {
-    btnPrintReportPdf.addEventListener('click', () => {
+  // ================= SEAMLESS SINGLE-PAGE LONG PDF & LONG IMAGE EXPORTER =================
+  const REPORT_FONT_SANS = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif';
+
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function wrapCanvasText(ctx, rawText, maxWidth) {
+    const paragraphs = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+    const lines = [];
+    for (const para of paragraphs) {
+      if (!para) {
+        lines.push('');
+        continue;
+      }
+      // Keep ASCII word runs together while wrapping CJK character-by-character
+      const tokens = para.match(/[A-Za-z0-9_./:-]+|\s+|./gu) || [];
+      let current = '';
+      for (const tok of tokens) {
+        const next = current + tok;
+        if (ctx.measureText(next).width <= maxWidth) {
+          current = next;
+        } else {
+          if (current) {
+            lines.push(current.trimEnd());
+            current = '';
+          }
+          // If a single long token exceeds maxWidth, split it character by character
+          if (ctx.measureText(tok).width > maxWidth) {
+            for (const ch of Array.from(tok)) {
+              if (ctx.measureText(current + ch).width <= maxWidth) {
+                current += ch;
+              } else {
+                if (current) lines.push(current);
+                current = ch;
+              }
+            }
+          } else {
+            current = tok.trimStart();
+          }
+        }
+      }
+      if (current) lines.push(current.trimEnd());
+    }
+    return lines.length ? lines : [''];
+  }
+
+  function computeReportCanvasLayout(exportData) {
+    const { filter, chapters, stats } = exportData;
+    const W = 760;
+    const padX = 36;
+    const contentW = W - padX * 2;
+    const measureCanvas = document.createElement('canvas');
+    const ctx = measureCanvas.getContext('2d');
+    const nowStr = formatFullDateTime(Date.now());
+    const cnNums = ['一', '二', '三', '四', '五', '六'];
+
+    const blocks = [];
+    let y = 34;
+
+    // Cover header block
+    const coverH = 212;
+    blocks.push({
+      type: 'cover',
+      y,
+      h: coverH,
+      rangeLabel: filter.rangeLabel,
+      nowStr,
+      stats,
+    });
+    y += coverH + 22;
+
+    const bodyLineH = 24;
+    const cardPadX = 18;
+    const cardPadTop = 14;
+    const cardPadBot = 16;
+    const cardTopBarH = 28;
+    const textMaxW = contentW - cardPadX * 2;
+
+    chapters.forEach((ch, idx) => {
+      const numLabel = cnNums[idx] || String(idx + 1);
+      const chH = 44;
+      blocks.push({
+        type: 'chapter',
+        y,
+        h: chH,
+        title: `${numLabel}、${ch.face.name}`,
+        countText: `${ch.count} 条记录`,
+      });
+      y += chH + 14;
+
+      for (const sec of ch.sections) {
+        const secH = 24;
+        blocks.push({
+          type: 'section',
+          y,
+          h: secH,
+          title: `${sec.title}（${sec.items.length} 条）`,
+        });
+        y += secH + 10;
+
+        ctx.font = `400 14px ${REPORT_FONT_SANS}`;
+        for (const item of sec.items) {
+          const dt = getItemDisplayDate(item);
+          const badges = [];
+          if (sec.category === 'tasks') {
+            badges.push({ text: `Level ${String(item.level || '3')}`, done: false });
+            badges.push({ text: item.done ? '已完成' : '进行中', done: !!item.done });
+          } else {
+            badges.push({ text: sec.title, done: false });
+            if (item.duration) badges.push({ text: `训练 ${item.duration}`, done: true });
+          }
+          const lines = wrapCanvasText(ctx, String(item.text || ''), textMaxW);
+          const cardH = cardPadTop + cardTopBarH + lines.length * bodyLineH + cardPadBot;
+          blocks.push({
+            type: 'card',
+            y,
+            h: cardH,
+            isQuote: sec.category !== 'tasks',
+            badges,
+            dt,
+            lines,
+            bodyLineH,
+            cardPadX,
+            cardPadTop,
+            cardTopBarH,
+          });
+          y += cardH + 10;
+        }
+        y += 8;
+      }
+      y += 10;
+    });
+
+    const footerH = 46;
+    blocks.push({
+      type: 'footer',
+      y,
+      h: footerH,
+      text: `四面体 · 元容器 阶段探索档案 · 共 ${stats.total} 条记录`,
+    });
+    y += footerH + 26;
+
+    return { width: W, height: Math.ceil(y), padX, contentW, blocks };
+  }
+
+  function drawReportLogoBadge(ctx, x, y, size) {
+    ctx.save();
+    drawRoundedRectPath(ctx, x, y, size, size, 12);
+    ctx.fillStyle = '#4a6459';
+    ctx.fill();
+    // Draw the exact two rounded tetrahedron facets scaled cleanly into the badge
+    ctx.translate(x + size * 0.5, y + size * 0.5);
+    const s = (size * 0.64) / 70;
+    ctx.scale(s, s);
+    ctx.translate(-50, -51);
+    const p1 = new Path2D('M 47.37 29.96 L 61.18 74.84 A 3.40 3.40 0 0 1 57.41 79.20 L 24.98 74.19 A 3.40 3.40 0 0 1 22.42 69.39 L 41.04 29.52 A 3.40 3.40 0 0 1 47.37 29.96 Z');
+    const p2 = new Path2D('M 56.22 26.77 L 78.05 43.18 A 3.20 3.20 0 0 1 78.98 47.18 L 68.56 67.86 A 3.20 3.20 0 0 1 62.65 67.36 L 51.24 30.27 A 3.20 3.20 0 0 1 56.22 26.77 Z');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill(p1);
+    ctx.fillStyle = '#FAF6EF';
+    ctx.fill(p2);
+    ctx.restore();
+  }
+
+  function renderReportSliceCanvas(layout, yStart, sliceH, scale) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(layout.width * scale);
+    canvas.height = Math.round(sliceH * scale);
+    const ctx = canvas.getContext('2d');
+
+    ctx.setTransform(scale, 0, 0, scale, 0, -yStart * scale);
+
+    // Seamless warm parchment background across entire scroll
+    ctx.fillStyle = '#faf5e8';
+    ctx.fillRect(0, yStart - 2, layout.width, sliceH + 4);
+
+    const { padX, contentW } = layout;
+    const viewTop = yStart - 40;
+    const viewBot = yStart + sliceH + 40;
+
+    for (const b of layout.blocks) {
+      if (b.y + b.h < viewTop || b.y > viewBot) continue;
+
+      if (b.type === 'cover') {
+        const y0 = b.y;
+        drawReportLogoBadge(ctx, padX, y0 + 2, 46);
+
+        ctx.textBaseline = 'alphabetic';
+        ctx.textAlign = 'left';
+        ctx.font = `600 22px ${REPORT_FONT_SANS}`;
+        ctx.fillStyle = '#3e281d';
+        ctx.fillText('四面体 · 阶段探索汇报', padX + 58, y0 + 24);
+
+        ctx.font = `400 12px ${REPORT_FONT_SANS}`;
+        ctx.fillStyle = '#7b5f4f';
+        ctx.fillText('观真得智 · 信美得勇 · 化善得仁 · 恒酣得圣', padX + 58, y0 + 44);
+
+        ctx.font = `400 12.5px ${REPORT_FONT_SANS}`;
+        ctx.fillStyle = '#6f5546';
+        ctx.fillText(`汇报周期：${b.rangeLabel}     生成时间：${b.nowStr}`, padX, y0 + 78);
+
+        // 3 KPI summary cards
+        const gap = 12;
+        const kpiW = (contentW - gap * 2) / 3;
+        const kpiY = y0 + 96;
+        const kpiH = 82;
+        const kpis = [
+          { num: String(b.stats.total), label: '总记录条数' },
+          { num: `${b.stats.completedTasks}/${b.stats.totalTasks}`, label: '空间已完成' },
+          { num: String(b.stats.totalReflections), label: '心法与所得' },
+        ];
+        kpis.forEach((k, i) => {
+          const kx = padX + i * (kpiW + gap);
+          drawRoundedRectPath(ctx, kx, kpiY, kpiW, kpiH, 12);
+          ctx.fillStyle = '#fffdf8';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(78, 51, 38, 0.14)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.textAlign = 'center';
+          ctx.font = `700 24px ${REPORT_FONT_SANS}`;
+          ctx.fillStyle = '#3e281d';
+          ctx.fillText(k.num, kx + kpiW * 0.5, kpiY + 42);
+
+          ctx.font = `400 12px ${REPORT_FONT_SANS}`;
+          ctx.fillStyle = '#7e6353';
+          ctx.fillText(k.label, kx + kpiW * 0.5, kpiY + 65);
+        });
+
+        // Divider below cover
+        ctx.strokeStyle = 'rgba(78, 51, 38, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padX, y0 + b.h - 4);
+        ctx.lineTo(padX + contentW, y0 + b.h - 4);
+        ctx.stroke();
+      } else if (b.type === 'chapter') {
+        drawRoundedRectPath(ctx, padX, b.y, contentW, b.h, 11);
+        const grad = ctx.createLinearGradient(padX, b.y, padX + contentW, b.y);
+        grad.addColorStop(0, 'rgba(74, 100, 89, 0.14)');
+        grad.addColorStop(1, 'rgba(74, 100, 89, 0.05)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(74, 100, 89, 0.18)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Left sage accent stripe clipped cleanly inside the rounded chapter pill
+        ctx.save();
+        drawRoundedRectPath(ctx, padX, b.y, contentW, b.h, 11);
+        ctx.clip();
+        ctx.fillStyle = '#4a6459';
+        ctx.fillRect(padX, b.y, 4.5, b.h);
+        ctx.restore();
+
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.font = `600 16px ${REPORT_FONT_SANS}`;
+        ctx.fillStyle = '#344c42';
+        ctx.fillText(b.title, padX + 16, b.y + b.h * 0.5 + 0.5);
+
+        ctx.textAlign = 'right';
+        ctx.font = `500 12.5px ${REPORT_FONT_SANS}`;
+        ctx.fillStyle = '#5c7268';
+        ctx.fillText(b.countText, padX + contentW - 14, b.y + b.h * 0.5 + 0.5);
+      } else if (b.type === 'section') {
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.font = `600 13.5px ${REPORT_FONT_SANS}`;
+        ctx.fillStyle = '#4a6459';
+        ctx.fillText(b.title, padX + 2, b.y + b.h * 0.5);
+      } else if (b.type === 'card') {
+        drawRoundedRectPath(ctx, padX, b.y, contentW, b.h, 12);
+        ctx.fillStyle = b.isQuote ? '#fffcf5' : '#fffdf8';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(78, 51, 38, 0.13)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        if (b.isQuote) {
+          drawRoundedRectPath(ctx, padX, b.y + 10, 3.2, b.h - 20, 2);
+          ctx.fillStyle = 'rgba(93, 140, 122, 0.45)';
+          ctx.fill();
+        }
+
+        // Top badges + coordinate date
+        const topY = b.y + b.cardPadTop;
+        let bx = padX + b.cardPadX;
+        ctx.font = `600 11.5px ${REPORT_FONT_SANS}`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        for (const badge of b.badges) {
+          const bw = ctx.measureText(badge.text).width + 16;
+          drawRoundedRectPath(ctx, bx, topY, bw, 21, 999);
+          ctx.fillStyle = badge.done ? 'rgba(93, 140, 122, 0.2)' : 'rgba(78, 51, 38, 0.08)';
+          ctx.fill();
+          ctx.fillStyle = badge.done ? '#2f5b4a' : '#63483b';
+          ctx.fillText(badge.text, bx + 8, topY + 10.8);
+          bx += bw + 7;
+        }
+
+        ctx.textAlign = 'right';
+        ctx.font = `400 12px ${REPORT_FONT_SANS}`;
+        ctx.fillStyle = '#8b6f5e';
+        ctx.fillText(b.dt, padX + contentW - b.cardPadX, topY + 10.8);
+
+        // Body lines
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.font = `400 14px ${REPORT_FONT_SANS}`;
+        ctx.fillStyle = '#3c261c';
+        let ty = b.y + b.cardPadTop + b.cardTopBarH + 16;
+        for (const line of b.lines) {
+          if (line) ctx.fillText(line, padX + b.cardPadX, ty);
+          ty += b.bodyLineH;
+        }
+      } else if (b.type === 'footer') {
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = 'rgba(78, 51, 38, 0.2)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padX, b.y + 8);
+        ctx.lineTo(padX + contentW, b.y + 8);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `400 11.5px ${REPORT_FONT_SANS}`;
+        ctx.fillStyle = '#8b6f5e';
+        ctx.fillText(b.text, layout.width * 0.5, b.y + 30);
+      }
+    }
+    return canvas;
+  }
+
+  function dataUrlToUint8Array(dataUrl) {
+    const base64 = dataUrl.split(',')[1] || '';
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function buildSinglePagePdfBlob(exportData) {
+    const layout = computeReportCanvasLayout(exportData);
+    const scale = 2; // Crisp 2x Retina rendering
+    const stripLogicalH = 2200; // 1520x4400 px per strip — safely under iOS Safari canvas limits
+    const strips = [];
+
+    for (let y = 0; y < layout.height; y += stripLogicalH) {
+      const h = Math.min(stripLogicalH, layout.height - y);
+      const canvas = renderReportSliceCanvas(layout, y, h, scale);
+      const jpegBytes = dataUrlToUint8Array(canvas.toDataURL('image/jpeg', 0.92));
+      strips.push({
+        y,
+        h,
+        pxW: canvas.width,
+        pxH: canvas.height,
+        jpegBytes,
+      });
+      // Release canvas backing store immediately on iOS
+      canvas.width = 1;
+      canvas.height = 1;
+    }
+
+    // Assemble one continuous single-page PDF (zero page breaks, zero blank space!)
+    const rawPageW = 595.28; // Standard A4 width in points (210mm)
+    const ptPerPx = rawPageW / layout.width;
+    const rawPageH = layout.height * ptPerPx;
+    // Standard PDF max user-space coordinate is 14,400 units; use /UserUnit when > 14,000pt
+    const userUnit = rawPageH > 14000 ? Math.ceil(rawPageH / 14000) : 1;
+    const pageW = rawPageW / userUnit;
+    const pageH = rawPageH / userUnit;
+    const unitPerPx = ptPerPx / userUnit;
+
+    const enc = new TextEncoder();
+    const parts = [];
+    let byteOffset = 0;
+    const pushStr = (s) => {
+      const b = enc.encode(s);
+      parts.push(b);
+      byteOffset += b.length;
+    };
+    const pushBytes = (b) => {
+      parts.push(b);
+      byteOffset += b.length;
+    };
+
+    const objOffsets = [0]; // index 0 unused (free head)
+    const beginObj = (num) => {
+      objOffsets[num] = byteOffset;
+      pushStr(`${num} 0 obj\n`);
+    };
+
+    pushStr(userUnit > 1 ? '%PDF-1.6\n' : '%PDF-1.4\n');
+    pushBytes(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+
+    // 1: Catalog
+    beginObj(1);
+    pushStr('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+    // 2: Pages (single continuous page)
+    beginObj(2);
+    pushStr('<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+    // 3: Single Page with exact total height
+    const xObjRefs = strips.map((_, i) => `/Im${i} ${5 + i} 0 R`).join(' ');
+    beginObj(3);
+    pushStr(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}]` +
+      (userUnit > 1 ? ` /UserUnit ${userUnit}` : '') +
+      ` /Resources << /XObject << ${xObjRefs} >> >> /Contents 4 0 R >>\nendobj\n`
+    );
+
+    // 4: Page content stream stacking all strips seamlessly from top to bottom
+    const drawOps = strips.map((st, idx) => {
+      const overlap = idx < strips.length - 1 ? 0.35 / userUnit : 0;
+      const drawH = st.h * unitPerPx + overlap;
+      const drawY = pageH - (st.y + st.h) * unitPerPx - overlap;
+      return `q ${pageW.toFixed(3)} 0 0 ${drawH.toFixed(3)} 0 ${Math.max(0, drawY).toFixed(3)} cm /Im${idx} Do Q\n`;
+    }).join('');
+    const contentBytes = enc.encode(drawOps);
+    beginObj(4);
+    pushStr(`<< /Length ${contentBytes.length} >>\nstream\n`);
+    pushBytes(contentBytes);
+    pushStr('endstream\nendobj\n');
+
+    // 5..: JPEG Image XObjects
+    strips.forEach((st, i) => {
+      beginObj(5 + i);
+      pushStr(
+        `<< /Type /XObject /Subtype /Image /Width ${st.pxW} /Height ${st.pxH} ` +
+        `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${st.jpegBytes.length} >>\nstream\n`
+      );
+      pushBytes(st.jpegBytes);
+      pushStr('\nendstream\nendobj\n');
+    });
+
+    // Cross-reference table
+    const xrefOffset = byteOffset;
+    const totalObjs = 4 + strips.length;
+    pushStr(`xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`);
+    for (let n = 1; n <= totalObjs; n++) {
+      pushStr(`${String(objOffsets[n]).padStart(10, '0')} 00000 n \n`);
+    }
+    pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+
+  function buildLongImageBlob(exportData) {
+    return new Promise((resolve, reject) => {
+      try {
+        const layout = computeReportCanvasLayout(exportData);
+        // Auto-fit resolution within safe browser canvas pixel ceiling (~14M px on iOS Safari)
+        const maxPixels = 14000000;
+        let scale = 2;
+        if (layout.width * layout.height * scale * scale > maxPixels) {
+          scale = Math.max(1, Math.floor(Math.sqrt(maxPixels / (layout.width * layout.height)) * 20) / 20);
+        }
+        const canvas = renderReportSliceCanvas(layout, 0, layout.height, scale);
+        const mime = layout.height > 4800 ? 'image/jpeg' : 'image/png';
+        canvas.toBlob((blob) => {
+          canvas.width = 1;
+          canvas.height = 1;
+          if (blob) resolve({ blob, ext: mime === 'image/jpeg' ? 'jpg' : 'png', mime });
+          else reject(new Error('Canvas export failed'));
+        }, mime, 0.93);
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  async function deliverExportBlob(blob, filename, mimeType) {
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    // On iOS Safari / Standalone PWA, native Share Sheet lets user tap "存储到文件" / "存储图像" directly
+    if (isIOS && navigator.share && typeof File !== 'undefined') {
+      try {
+        const file = new File([blob], filename, { type: mimeType });
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: filename });
+          return 'shared';
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return 'cancelled';
+      }
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return 'downloaded';
+  }
+
+  function makeExportDateStamp() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  if (btnExportReportImg) {
+    btnExportReportImg.addEventListener('click', async () => {
       if (!lastPreparedExport) return;
-      const prevTitle = document.title;
-      const d = new Date();
-      document.title = `四面体探索汇报_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      window.print();
-      setTimeout(() => { document.title = prevTitle; }, 600);
+      const origLabel = btnExportReportImg.textContent;
+      btnExportReportImg.disabled = true;
+      btnExportReportImg.textContent = '生成中…';
+      try {
+        await new Promise((r) => setTimeout(r, 30));
+        const { blob, ext, mime } = await buildLongImageBlob(lastPreparedExport.data);
+        const filename = `四面体探索汇报_${makeExportDateStamp()}.${ext}`;
+        const mode = await deliverExportBlob(blob, filename, mime);
+        if (mode === 'downloaded') showToast('已导出整张无缝长图');
+      } catch {
+        showToast('生成长图失败，请重试或改用长页 PDF');
+      } finally {
+        btnExportReportImg.disabled = false;
+        btnExportReportImg.textContent = origLabel;
+      }
+    });
+  }
+
+  if (btnPrintReportPdf) {
+    btnPrintReportPdf.addEventListener('click', async () => {
+      if (!lastPreparedExport) return;
+      const origLabel = btnPrintReportPdf.textContent;
+      btnPrintReportPdf.disabled = true;
+      btnPrintReportPdf.textContent = '生成中…';
+      try {
+        await new Promise((r) => setTimeout(r, 30));
+        const pdfBlob = buildSinglePagePdfBlob(lastPreparedExport.data);
+        const filename = `四面体探索汇报_${makeExportDateStamp()}.pdf`;
+        const mode = await deliverExportBlob(pdfBlob, filename, 'application/pdf');
+        if (mode === 'downloaded') showToast('已导出单页无缝长卷 PDF（无分页）');
+      } catch {
+        showToast('生成长页 PDF 失败，请重试');
+      } finally {
+        btnPrintReportPdf.disabled = false;
+        btnPrintReportPdf.textContent = origLabel;
+      }
     });
   }
 
@@ -4793,7 +5347,7 @@
     ctx.fillStyle = depthVeil;
     ctx.fillRect(0, 0, width, veilBottom);
 
-    // Pre-dawn horizon light (曙光: sun still below the dark horizon, gentle first light seeping behind 智/勇/仁/净)
+    // Pre-dawn horizon light (曙光: sun still below the dark horizon, gentle first light seeping behind 智/勇/仁/圣)
     if (gridFarEdgeY > 0 && gridFarEdgeY < edgeY) {
       const dawnBreath = 0.88 + 0.12 * Math.sin(nowSec * 0.65);
 

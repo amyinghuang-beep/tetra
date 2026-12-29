@@ -245,7 +245,7 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   background: radial-gradient(ellipse at center, rgba(255, 246, 222, 0.16) 0%, rgba(255, 246, 222, 0) 72%);
 }
 
-/* ================= DAWN RESULT SANCTUARY (智 / 勇 / 仁 / 净 显现与交代) ================= */
+/* ================= DAWN RESULT SANCTUARY (智 / 勇 / 仁 / 圣 显现与交代) ================= */
 .dawn-result-view {
   position: absolute;
   inset: 0;
@@ -1421,7 +1421,7 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   overflow: visible;
 }
 
-/* Continuous downward sky-wind & Chinese wavy qi-smoke airflow extending far below 勇/智/仁/净 */
+/* Continuous downward sky-wind & Chinese wavy qi-smoke airflow extending far below 勇/智/仁/圣 */
 .trinity-flight-stream {
   position: absolute;
   inset: -32px -16px -148px -16px;
@@ -1609,7 +1609,7 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Left wing (stand: 信/观/化/恒), Right wing (boundary: 美/真/善/酣), Tail wake (result: 勇/智/仁/净) */
+/* Left wing (stand: 信/观/化/恒), Right wing (boundary: 美/真/善/酣), Tail wake (result: 勇/智/仁/圣) */
 .trinity-node.node-stand {
   left: 22.5%;
   top: 50.5%;
@@ -1625,7 +1625,7 @@ body[data-face="tetra"] .tetra-logo-btn:hover {
   top: 78.5%;
 }
 
-/* Remove circular halo behind 勇/智/仁/净 so only the flowing Chinese qi-smoke airflow surrounds it */
+/* Remove circular halo behind 勇/智/仁/圣 so only the flowing Chinese qi-smoke airflow surrounds it */
 .trinity-node.node-result .trinity-sacred-halo {
   display: none;
 }
@@ -2609,29 +2609,37 @@ input[type="number"] {
 .report-bar-actions {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .report-bar-btn {
-  padding: 6px 11px;
+  padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid rgba(78, 51, 38, 0.24);
   background: rgba(255, 252, 245, 0.88);
   color: var(--ink-dark);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .report-bar-primary {
-  padding: 6px 13px;
+  padding: 6px 11px;
   border-radius: 999px;
   border: none;
   background: #4e3326;
   color: #fcfaf4;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.report-bar-btn:disabled,
+.report-bar-primary:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .report-post-trash-banner {

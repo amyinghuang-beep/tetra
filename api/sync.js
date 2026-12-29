@@ -1,7 +1,7 @@
 // Vercel Serverless Function: Zero-Data-Loss Cross-Device Sync for TetraTemple (iPhone <-> Mac)
 // Uses Upstash Redis REST API (UPSTASH_REDIS_REST_URL / KV_REST_API_URL).
 // GUARANTEES:
-// 1. Non-destructive per-item ID union merge across tasks, insights (智勇仁净), boundary notes (真美善酣), and stand notes (观信化恒).
+// 1. Non-destructive per-item ID union merge across tasks, insights (智勇仁圣), boundary notes (真美善酣), and stand notes (观信化恒).
 //    A stale or empty device can NEVER erase notes written on another device!
 // 2. Items are ONLY removed across devices when explicitly deleted (tracked via deletedIds tombstones).
 // 3. Automatic append-only revision backup ring (latest 50 content snapshots) in Redis for instant recovery.

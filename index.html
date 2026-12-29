@@ -11,9 +11,9 @@
   <link rel="icon" type="image/svg+xml" href="icons/logo.svg?v=80" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=80" />
   <meta property="og:title" content="四面体 · 元容器" />
-  <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得净" />
+  <meta property="og:description" content="观真得智 · 信美得勇 · 化善得仁 · 恒酣得圣" />
   <meta property="og:image" content="icons/icon-512.png?v=80" />
-  <link rel="stylesheet" href="style.css?v=85" />
+  <link rel="stylesheet" href="style.css?v=86" />
 </head>
 <body data-face="zhen" data-view="face">
   <div class="stage">
@@ -78,13 +78,13 @@
             </button>
           </div>
 
-          <!-- Clickable Horizon Dawn Glow Hotspot (地平线曙光入口 — 点击如箭缩近，显现智/勇/仁/净) -->
+          <!-- Clickable Horizon Dawn Glow Hotspot (地平线曙光入口 — 点击如箭缩近，显现智/勇/仁/圣) -->
           <button
             type="button"
             id="btn-horizon-dawn"
             class="horizon-dawn-hotspot"
             title="点击地平线曙光，记录本次训练所得"
-            aria-label="抵达地平线曙光，记录所得智勇仁净"
+            aria-label="抵达地平线曙光，记录所得智勇仁圣"
           ></button>
 
           <!-- Distant Boundary Character (真 / 美 / 善 / 酣 — clickable to define 最真/最美/最善/最酣) -->
@@ -208,7 +208,7 @@
           </div>
           <ul id="published-list" class="published-list"></ul>
 
-          <!-- Subtle scroll-down cue into Page 3: Equilateral Triangle Trinity (观真智 / 信美勇 / 化善仁 / 恒酣净) -->
+          <!-- Subtle scroll-down cue into Page 3: Equilateral Triangle Trinity (观真智 / 信美勇 / 化善仁 / 恒酣圣) -->
           <div class="trinity-scroll-cue-wrap">
             <button type="button" id="btn-scroll-trinity" class="scroll-down-cue" aria-label="继续下滑查看三元等边三角形">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -317,7 +317,7 @@
                   cy="38"
                   r="21"
                 />
-                <!-- Tail flight wake -> 智/勇/仁/净 (result) -->
+                <!-- Tail flight wake -> 智/勇/仁/圣 (result) -->
                 <circle
                   class="trinity-hare-hit"
                   data-mode="result"
@@ -347,7 +347,7 @@
                 </span>
               </button>
 
-              <!-- Tail wake behind bird: 智 / 勇 / 仁 / 净 (Expected Result / Trace of Flight) -->
+              <!-- Tail wake behind bird: 智 / 勇 / 仁 / 圣 (Expected Result / Trace of Flight) -->
               <button type="button" id="trinity-node-result" class="trinity-node node-result" data-mode="result">
                 <span class="trinity-node-upright">
                   <span class="trinity-sacred-halo" aria-hidden="true"></span>
@@ -525,7 +525,7 @@
         </div>
       </div>
 
-      <!-- ================= DAWN RESULT SANCTUARY (地平线曙光 · 智/勇/仁/净 预期结果交代) ================= -->
+      <!-- ================= DAWN RESULT SANCTUARY (地平线曙光 · 智/勇/仁/圣 预期结果交代) ================= -->
       <div id="dawn-result-view" class="dawn-result-view hidden" aria-hidden="true">
         <button type="button" id="btn-close-dawn" class="dawn-back-btn" aria-label="返回空间">
           ← 返回空间
@@ -595,7 +595,7 @@
                 <label class="export-check-chip"><input type="checkbox" value="zhen" checked /><span>观真得智</span></label>
                 <label class="export-check-chip"><input type="checkbox" value="mei" checked /><span>信美得勇</span></label>
                 <label class="export-check-chip"><input type="checkbox" value="shan" checked /><span>化善得仁</span></label>
-                <label class="export-check-chip"><input type="checkbox" value="han" checked /><span>恒酣得净</span></label>
+                <label class="export-check-chip"><input type="checkbox" value="han" checked /><span>恒酣得圣</span></label>
                 <label class="export-check-chip"><input type="checkbox" value="tetra" checked /><span>四面体 · 元规划</span></label>
               </div>
             </div>
@@ -608,7 +608,7 @@
                 <label class="export-check-chip"><input type="checkbox" value="tasks" checked /><span>下一个要进入的空间</span></label>
                 <label class="export-check-chip"><input type="checkbox" value="stand" checked /><span>站位心法（观信化恒）</span></label>
                 <label class="export-check-chip"><input type="checkbox" value="boundary" checked /><span>边界模型（真美善酣）</span></label>
-                <label class="export-check-chip"><input type="checkbox" value="insights" checked /><span>所得交代（智勇仁净）</span></label>
+                <label class="export-check-chip"><input type="checkbox" value="insights" checked /><span>所得交代（智勇仁圣）</span></label>
               </div>
             </div>
 
@@ -662,8 +662,9 @@
         <div class="report-preview-bar">
           <button type="button" id="btn-close-report" class="report-bar-btn">← 返回</button>
           <div class="report-bar-actions">
-            <button type="button" id="btn-copy-report-text" class="report-bar-btn">复制文本</button>
-            <button type="button" id="btn-print-report-pdf" class="report-bar-primary">存为 PDF / 打印</button>
+            <button type="button" id="btn-copy-report-text" class="report-bar-btn">复制</button>
+            <button type="button" id="btn-export-report-img" class="report-bar-btn">存为长图</button>
+            <button type="button" id="btn-print-report-pdf" class="report-bar-primary">存为长页 PDF</button>
           </div>
         </div>
 
@@ -703,6 +704,6 @@
   <!-- Dedicated Print Root for clean A4 multi-page PDF export on Mac & iPhone -->
   <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
 
-  <script src="app.js?v=85"></script>
+  <script src="app.js?v=86"></script>
 </body>
 </html>
