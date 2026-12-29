@@ -38,6 +38,7 @@
       stand: '观',
       boundary: '真',
       result: '智',
+      resultWord: '智慧',
       defaultStart: '12:00',
       defaultEnd: '16:00',
       palette: UNIFIED_PALETTE,
@@ -49,6 +50,7 @@
       stand: '信',
       boundary: '美',
       result: '勇',
+      resultWord: '勇气',
       defaultStart: '06:00',
       defaultEnd: '10:00',
       palette: UNIFIED_PALETTE,
@@ -60,6 +62,7 @@
       stand: '化',
       boundary: '善',
       result: '仁',
+      resultWord: '仁爱',
       defaultStart: '16:00',
       defaultEnd: '20:00',
       palette: UNIFIED_PALETTE,
@@ -71,6 +74,7 @@
       stand: '恒',
       boundary: '酣',
       result: '圣',
+      resultWord: '圣洁',
       defaultStart: '20:00',
       defaultEnd: '06:00',
       palette: UNIFIED_PALETTE,
@@ -1926,14 +1930,15 @@
       };
     }
     const w = face.result || '明';
+    const rw = face.resultWord || w;
     return {
       char: w,
       meta: `${face.name} · 当前周期已累积 ${formatCompactDuration(mins)}`,
-      label: `通过这几个小时的「${face.shortTitle}」训练，你得到了怎样的「${w}」？`,
-      placeholder: `写下此刻你拿到的「${w}」，对这场训练有一个交代……`,
+      label: `通过这几个小时的「${face.shortTitle}」训练，你得到了怎样的「${rw}」？`,
+      placeholder: `写下此刻你拿到的「${rw}」，对这场训练有一个交代……`,
       historyTitle: '历次所得交代',
-      emptyText: `尚未记录本次「${w}」的所得交代，写下你抵达边界后看见的答案。`,
-      toast: `已铭记本次所得之「${w}」`,
+      emptyText: `尚未记录本次「${rw}」的所得交代，写下你抵达边界后看见的答案。`,
+      toast: `已铭记本次所得之「${rw}」`,
       storeObj: insightsByFace,
       storageKey: STORAGE_KEYS.INSIGHTS,
       showDur: true,
